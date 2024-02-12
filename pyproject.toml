@@ -1,0 +1,9 @@
+[project]
+name = "prefix-pilot-research"
+version = "0.1.0"
+description = "Evaluation, independent Unicode oracle, and figure generation for Prefix Pilot"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.13",
+]
