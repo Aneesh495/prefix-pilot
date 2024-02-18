@@ -1,0 +1,85 @@
+pub mod candidate;
+pub mod config;
+pub mod error;
+pub mod evidence;
+pub mod keyboard;
+pub mod mode;
+pub mod trace;
+
+pub use candidate::{
+    Candidate, CandidateKind, CandidateSource, PredictionBatch, ScoreBreakdown, WaitBudgetStatus,
+};
+pub use config::{
+    BudgetConfig, EngineConfig, ModePolicy, NeuralModelConfig, PrivacyPolicy,
+    CONFIG_SCHEMA_VERSION,
+};
+pub use error::{ErrorCode, PrefixPilotError, Result, StatusPayload};
+pub use evidence::{
+    sha256_hex, ArtifactHashEntry, GateId, GateResult, HardwareProfile, NegativeControlResult,
+    NegativeControlSuiteReport, ReleaseManifest, SeedRunSummary, VerificationCheck,
+    VerificationReport,
+};
+pub use keyboard::{KeyPosition, KeyboardGeometry, KeyboardLayout};
+pub use mode::{BoundaryTag, CasePolicy, FieldContext, InputMode, LanguageTag};
+pub use trace::{
+    AttributionRecord, KeystrokeCreditReport, SimulatedPolicyConfig, TraceEvent, TraceEventPayload,
+    TraceSession, TraceSourceKind, TRACE_SCHEMA_VERSION,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_validation_rejects_bad_version_and_budgets() {
+        let mut cfg = EngineConfig::default();
+        assert!(cfg.validate().is_ok());
+
+        cfg.schema_version = "wrong.v0".to_string();
+        let err = cfg.validate().unwrap_err();
+        assert_eq!(err.code, ErrorCode::ConfigVersionUnsupported);
+
+        let mut cfg2 = EngineConfig::default();
+        cfg2.budget.neural_budget_us = cfg2.budget.total_wait_budget_us + 100;
+        assert_eq!(cfg2.validate().unwrap_err().code, ErrorCode::ConfigInvalid);
+
+        let mut cfg3 = EngineConfig::default();
+        cfg3.neural.d_model = 65;
+        cfg3.neural.n_heads = 4;
+        assert_eq!(cfg3.validate().unwrap_err().code, ErrorCode::ConfigInvalid);
+    }
+
+    #[test]
+    fn keyboard_geometry_spatial_and_personal_calibration() {
+        let mut geom = KeyboardGeometry::new(KeyboardLayout::Qwerty);
+        let adj = geom.substitution_cost('e', 'r');
+        let far = geom.substitution_cost('q', 'p');
+        assert!(adj < far, "adjacent key cost {} should be < far {}", adj, far);
+        assert!(geom.is_cross_hand('a', 'k'));
+        assert!(!geom.is_cross_hand('a', 's'));
+
+        let before = geom.substitution_cost('t', 'y');
+        for _ in 0..5 {
+            geom.record_confusion('t', 'y');
+        }
+        let after = geom.substitution_cost('t', 'y');
+        assert!(after < before);
+        assert_eq!(geom.confusion_count('t', 'y'), 5);
+    }
+
+    #[test]
+    fn field_context_blocks_private_and_hidden() {
+        let mut ctx = FieldContext::default();
+        assert!(!ctx.is_prediction_blocked());
+        assert!(ctx.is_learning_allowed());
+
+        ctx.is_password = true;
+        assert!(ctx.is_prediction_blocked());
+        assert!(!ctx.is_learning_allowed());
+
+        ctx.is_password = false;
+        ctx.private_mode = true;
+        assert!(ctx.is_prediction_blocked());
+        assert!(!ctx.is_learning_allowed());
+    }
+}
