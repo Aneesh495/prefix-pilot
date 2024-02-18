@@ -1,0 +1,84 @@
+pub mod buffer;
+pub mod grapheme;
+pub mod ime;
+pub mod norm;
+pub mod offsets;
+pub mod oracle;
+
+pub use buffer::{EditDelta, IncrementalBuffer};
+pub use grapheme::{
+    analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
+    CursorTokenContext, ScriptClass,
+};
+pub use ime::{ImePhase, ImeSession};
+pub use norm::{
+    fold_diacritics_and_case, normalize_str, normalize_with_cursor_projection, NormForm,
+    NormalizedProjection,
+};
+pub use offsets::{OffsetIndex, TextCoordinate};
+pub use oracle::{run_unicode_oracle, OracleSampleStream, UnicodeOracleReport};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pp_types::{BoundaryTag, InputMode, LanguageTag};
+
+    #[test]
+    fn zwj_emoji_and_regional_indicators_never_split() {
+        let s = "hi \u{1F469}\u{200D}\u{1F52C}\u{1F1FA}\u{1F1F8}!";
+        let idx = OffsetIndex::build(s);
+        // 'h', 'i', ' ', scientist emoji (1 grapheme!), US flag (1 grapheme!), '!'
+        assert_eq!(idx.grapheme_len(), 6);
+        // Attempting to snap mid-UTF16 surrogate of the scientist emoji snaps cleanly to its start
+        let scientist_coord = idx.coord_at_grapheme(3).unwrap();
+        let mid_utf16 = scientist_coord.utf16 + 2;
+        let snapped = idx.snap_utf16_floor(mid_utf16);
+        assert_eq!(snapped.grapheme, 3);
+        assert_eq!(snapped.byte, scientist_coord.byte);
+    }
+
+    #[test]
+    fn nfc_nfd_cursor_projection_preserves_grapheme_position() {
+        let nfd = "cafe\u{0301} au lait";
+        let proj = normalize_with_cursor_projection(nfd, 4, NormForm::Nfc);
+        assert_eq!(proj.normalized, "caf\u{00E9} au lait");
+        assert_eq!(proj.projected_grapheme, 4);
+    }
+
+    #[test]
+    fn midword_cursor_and_undo_redo_maintain_exact_versions() {
+        let mut buf = IncrementalBuffer::new("function", 65_536).unwrap();
+        let v0 = buf.version_id();
+        buf.cursor_jump(4).unwrap();
+        let cursor_byte = buf.cursor_coord().byte;
+        let has_sel = buf.has_selection();
+        let ctx = analyze_cursor_context(
+            buf.text(),
+            cursor_byte,
+            has_sel,
+            false,
+            InputMode::Code,
+            LanguageTag::English,
+        );
+        assert!(ctx.is_midword);
+        assert_eq!(ctx.left_prefix, "func");
+        assert_eq!(ctx.right_suffix, "tion");
+        assert_eq!(ctx.boundary_tag, BoundaryTag::MidWord);
+
+        buf.insert("_v2_").unwrap();
+        assert_eq!(buf.text(), "func_v2_tion");
+        assert!(buf.version_id() > v0);
+        buf.undo().unwrap();
+        assert_eq!(buf.text(), "function");
+        assert_eq!(buf.cursor_grapheme(), 4);
+        buf.redo().unwrap();
+        assert_eq!(buf.text(), "func_v2_tion");
+    }
+
+    #[test]
+    fn oracle_1000_streams_passes_in_unit_test() {
+        let report = run_unicode_oracle(1000, 42).unwrap();
+        assert_eq!(report.invariant_failures, 0);
+        assert!(report.ime_examples_tested > 50);
+    }
+}
