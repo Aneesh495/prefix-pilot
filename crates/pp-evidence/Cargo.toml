@@ -1,0 +1,18 @@
+[package]
+name = "pp-evidence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+pp-engine = { path = "../pp-engine" }
+pp-neural = { path = "../pp-neural" }
+pp-trie = { path = "../pp-trie" }
+pp-types = { path = "../pp-types" }
+pp-unicode = { path = "../pp-unicode" }
+pp-vault = { path = "../pp-vault" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+unicode-segmentation = { workspace = true }

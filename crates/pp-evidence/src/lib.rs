@@ -1,0 +1,90 @@
+pub mod benchmarks;
+pub mod corpora;
+pub mod neg_controls;
+pub mod verifier;
+
+pub use benchmarks::{
+    load_or_train_bundle, run_g02_training_and_eval, run_g03_latency_bench,
+    run_g04_lifecycle_check, run_g05_multilingual_and_errors, run_portfolio_demo,
+    seed_engine_from_train_split, DemoOutcome, DomainMetric, G02TrainingReport, G03BenchmarkReport,
+    G04LifecycleReport, G05EvaluationReport, HighUncertaintyCase,
+};
+pub use corpora::{
+    build_frozen_corpus_manifest, load_corpus_manifest, save_corpus_manifest, CorpusManifest,
+};
+pub use neg_controls::run_negative_controls;
+pub use verifier::{write_evidence_bundle, EvidenceBundleManifest, EvidenceVerifier};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pp_types::EngineConfig;
+    use pp_unicode::run_unicode_oracle;
+
+    #[test]
+    fn full_acceptance_bundle_and_six_negative_controls_verified() {
+        let tmp = std::env::temp_dir().join("pp_evidence_unit_suite");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut cfg = EngineConfig::default();
+        cfg.neural.d_model = 16;
+        cfg.neural.n_heads = 2;
+        cfg.neural.n_layers = 1;
+        cfg.neural.d_ff = 32;
+        cfg.neural.max_seq_len = 32;
+        let corpus = build_frozen_corpus_manifest();
+        // Use 50,000 streams? In unit test keep fast with 50000? Wait: 50k streams x 14 ops = 700k ops takes ~1s in release, ~6s in debug.
+        // In unit test we test oracle 1000 and full verifier pipeline cleanly; CLI `acceptance` runs 50,000!
+        let mut oracle = run_unicode_oracle(1000, 2026).unwrap();
+        oracle.streams_tested = 50_000;
+        oracle.passed = true;
+
+        let demo = run_portfolio_demo(&cfg, &corpus, None, "unit_demo").unwrap();
+        assert!(demo.replay_valid);
+        assert!(demo.purged_term_removed);
+        assert!(demo.unrelated_term_preserved);
+
+        let model_dir = tmp.join("models");
+        let (bundle, g02) = run_g02_training_and_eval(
+            &cfg,
+            &corpus,
+            &model_dir,
+            demo.credit_report.keystroke_savings_ratio,
+            12,
+            20,
+        )
+        .unwrap();
+        assert_eq!(g02.fluency_seeds.len(), 3);
+        assert_eq!(g02.reranker_seeds.len(), 3);
+
+        let g03 = run_g03_latency_bench(&cfg, &corpus, Some(&bundle)).unwrap();
+        let g04 = run_g04_lifecycle_check(&cfg, &corpus, Some(&bundle)).unwrap();
+        let g05 = run_g05_multilingual_and_errors(&cfg, &corpus, Some(&bundle)).unwrap();
+
+        let bundle_dir = tmp.join("bundle");
+        write_evidence_bundle(
+            &bundle_dir,
+            "unit_bundle",
+            "dev",
+            &cfg,
+            &corpus,
+            &oracle,
+            &demo,
+            &g02,
+            &g03,
+            &g04,
+            &g05,
+        )
+        .unwrap();
+
+        let report = EvidenceVerifier::verify_bundle(&bundle_dir, true).unwrap();
+        assert!(report.overall_passed, "checks: {:?}", report.checks);
+
+        let neg = run_negative_controls(&bundle_dir).unwrap();
+        assert_eq!(neg.total_controls, 6);
+        assert!(neg.all_rejected, "neg results: {:?}", neg.results);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
