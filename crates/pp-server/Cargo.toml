@@ -1,0 +1,16 @@
+[package]
+name = "pp-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+pp-engine = { path = "../pp-engine" }
+pp-evidence = { path = "../pp-evidence" }
+pp-neural = { path = "../pp-neural" }
+pp-types = { path = "../pp-types" }
+pp-unicode = { path = "../pp-unicode" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tiny_http = { workspace = true }

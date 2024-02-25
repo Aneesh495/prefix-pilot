@@ -1,0 +1,23 @@
+[package]
+name = "pp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "prefix-pilot"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { workspace = true }
+clap = { workspace = true }
+pp-engine = { path = "../pp-engine" }
+pp-evidence = { path = "../pp-evidence" }
+pp-neural = { path = "../pp-neural" }
+pp-server = { path = "../pp-server" }
+pp-types = { path = "../pp-types" }
+pp-unicode = { path = "../pp-unicode" }
+pp-vault = { path = "../pp-vault" }
+serde = { workspace = true }
+serde_json = { workspace = true }
