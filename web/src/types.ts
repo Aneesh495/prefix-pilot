@@ -1,0 +1,152 @@
+export type InputMode = "prose" | "code" | "email_form" | "multilingual" | "technical";
+export type LanguageTag = "en" | "es" | "fr" | "de" | "ja" | "ko" | "ar" | "mixed";
+
+export type CandidateKind =
+  | "next_grapheme"
+  | "word_completion"
+  | "phrase_completion"
+  | "multi_token"
+  | "autocorrect"
+  | "spelling_hint";
+
+export type CandidateSource =
+  | "compact_trie"
+  | "error_model"
+  | "personal_vault"
+  | "safe_corpus"
+  | "ngram_baseline"
+  | "char_subword_lm"
+  | "listwise_reranker";
+
+export type WaitBudgetStatus =
+  | "completed_full_pipeline"
+  | "degraded_neural_budget_cutoff"
+  | "cache_hit"
+  | "suppressed_private_or_hidden"
+  | "suppressed_ime_composing"
+  | "suppressed_selection_active"
+  | "cancelled_superseded";
+
+export interface ScoreBreakdown {
+  trie_prior: number;
+  vault_recency_score: number;
+  corpus_bm25_score: number;
+  lm_log_prob: number;
+  ngram_log_prob: number;
+  edit_distance_cost: number;
+  keyboard_proximity_score: number;
+  suffix_agreement_score: number;
+  domain_match_score: number;
+  reranker_logit: number;
+}
+
+export interface Candidate {
+  candidate_id: string;
+  kind: CandidateKind;
+  primary_source: CandidateSource;
+  replace_left_bytes: number;
+  insert_text: string;
+  display_text: string;
+  confidence: number;
+  net_grapheme_gain: number;
+  breakdown: ScoreBreakdown;
+}
+
+export interface PredictionBatch {
+  batch_id: string;
+  version_id: number;
+  generation_id: number;
+  cursor_byte: number;
+  cursor_grapheme: number;
+  mode: InputMode;
+  language: LanguageTag;
+  boundary_tag: string;
+  budget_status: WaitBudgetStatus;
+  latency_us: number;
+  kv_cache_reused_tokens: number;
+  kv_cache_recomputed_tokens: number;
+  candidates: Candidate[];
+}
+
+export interface FieldContext {
+  origin_scope: string;
+  field_id: string;
+  is_password: boolean;
+  is_hidden: boolean;
+  autocomplete_off: boolean;
+  private_mode: boolean;
+  allow_personal_learning: boolean;
+  mode: InputMode;
+  language: LanguageTag;
+}
+
+export interface KeystrokeCreditReport {
+  session_id: string;
+  source_kind: string;
+  is_simulated: boolean;
+  total_events: number;
+  manual_graphemes_typed: number;
+  accepted_completions: number;
+  undone_completions: number;
+  rejected_batches: number;
+  cancelled_batches: number;
+  credited_graphemes_saved: number;
+  final_document_graphemes: number;
+  final_document_sha256: string;
+  keystroke_savings_ratio: number;
+}
+
+export interface TelemetryDto {
+  total_predictions: number;
+  cache_hits: number;
+  cancelled_predictions: number;
+  suppressed_predictions: number;
+  neural_budget_cutoffs: number;
+  p50_latency_us: number;
+  p95_latency_us: number;
+  kv_reused_tokens: number;
+  kv_recomputed_tokens: number;
+  vault_entries: number;
+  vault_scopes: number;
+}
+
+export interface EditorSnapshotDto {
+  text: string;
+  text_sha256: string;
+  cursor_grapheme: number;
+  cursor_byte: number;
+  cursor_utf16: number;
+  grapheme_len: number;
+  selection_span: [number, number] | null;
+  version_id: number;
+  generation_id: number;
+  ime_composing: boolean;
+  ime_preedit: string | null;
+  context: FieldContext;
+  credit_report: KeystrokeCreditReport;
+  telemetry: TelemetryDto;
+  prediction: PredictionBatch | null;
+}
+
+export interface VaultEntry {
+  term: string;
+  folded: string;
+  origin_scope: string;
+  mode: InputMode;
+  language: LanguageTag;
+  frequency: number;
+  decayed_weight: number;
+  last_seen_ts_sec: number;
+}
+
+export interface ReplayVerificationOutcome {
+  session_id: string;
+  recomputed_report: KeystrokeCreditReport;
+  events_replayed: number;
+  hidden_edits_detected: number;
+  misattributed_accepts_detected: number;
+  private_leakages_detected: number;
+  post_purge_residues_detected: number;
+  valid: boolean;
+  failure_reasons: string[];
+}

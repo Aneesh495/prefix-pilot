@@ -1,0 +1,253 @@
+import React from "react";
+import {
+  acceptCandidate,
+  fetchState,
+  fetchVault,
+  purgeVault,
+  rejectBatch,
+  resetSession,
+  runPortfolioDemo,
+  sendEdit,
+  updateModeAndPrivacy,
+  verifyCurrentTrace,
+} from "./api";
+import { EditorCanvas } from "./components/EditorCanvas";
+import { ReplayPanel } from "./components/ReplayPanel";
+import { TelemetryPanel } from "./components/TelemetryPanel";
+import { VaultPanel } from "./components/VaultPanel";
+import type {
+  EditorSnapshotDto,
+  InputMode,
+  LanguageTag,
+  ReplayVerificationOutcome,
+  VaultEntry,
+} from "./types";
+
+export const App: React.FC = () => {
+  const [snapshot, setSnapshot] = React.useState<EditorSnapshotDto | null>(null);
+  const [vaultEntries, setVaultEntries] = React.useState<VaultEntry[]>([]);
+  const [vaultTotals, setVaultTotals] = React.useState({ total: 0, scopes: 0 });
+  const [verification, setVerification] = React.useState<ReplayVerificationOutcome | null>(null);
+  const [demoSummary, setDemoSummary] = React.useState<{
+    session_id: string;
+    final_text: string;
+    replay_valid: boolean;
+    purged_term_removed: boolean;
+    unrelated_term_preserved: boolean;
+    credited_graphemes_saved: number;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  const refreshVault = React.useCallback(async () => {
+    const v = await fetchVault();
+    setVaultEntries(v.entries);
+    setVaultTotals({ total: v.total_entries, scopes: v.scope_count });
+  }, []);
+
+  React.useEffect(() => {
+    fetchState()
+      .then((s) => {
+        setSnapshot(s);
+        return refreshVault();
+      })
+      .catch((e) => setErrorMsg(String(e)));
+  }, [refreshVault]);
+
+  const applyAndUpdate = async (fn: () => Promise<EditorSnapshotDto>) => {
+    try {
+      setErrorMsg(null);
+      const next = await fn();
+      setSnapshot(next);
+      await refreshVault();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  if (!snapshot) {
+    return (
+      <div className="pp-shell">
+        <div className="pp-card">Connecting to local Prefix Pilot engine... {errorMsg}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pp-shell">
+      <header className="pp-header">
+        <div className="pp-brand">
+          <h1>Prefix Pilot</h1>
+          <p>Local edit-aware autocomplete, Unicode/IME safety, and replayable credit verification</p>
+        </div>
+
+        <div className="pp-controls-row">
+          <select
+            className="pp-select"
+            value={snapshot.context.mode}
+            onChange={(e) =>
+              applyAndUpdate(() =>
+                updateModeAndPrivacy({
+                  mode: e.target.value as InputMode,
+                  language: snapshot.context.language,
+                })
+              )
+            }
+          >
+            <option value="prose">Mode: Prose</option>
+            <option value="code">Mode: Code</option>
+            <option value="email_form">Mode: Email / Form</option>
+            <option value="multilingual">Mode: Multilingual</option>
+            <option value="technical">Mode: Technical</option>
+          </select>
+
+          <select
+            className="pp-select"
+            value={snapshot.context.language}
+            onChange={(e) =>
+              applyAndUpdate(() =>
+                updateModeAndPrivacy({
+                  mode: snapshot.context.mode,
+                  language: e.target.value as LanguageTag,
+                })
+              )
+            }
+          >
+            <option value="en">Lang: English (en)</option>
+            <option value="fr">Lang: French (fr)</option>
+            <option value="es">Lang: Spanish (es)</option>
+            <option value="de">Lang: German (de)</option>
+            <option value="ja">Lang: Japanese (ja)</option>
+            <option value="ko">Lang: Korean (ko)</option>
+            <option value="ar">Lang: Arabic (ar)</option>
+          </select>
+
+          <button
+            className={`pp-btn ${snapshot.context.private_mode ? "pp-btn-danger" : ""}`}
+            onClick={() =>
+              applyAndUpdate(() =>
+                updateModeAndPrivacy({
+                  mode: snapshot.context.mode,
+                  language: snapshot.context.language,
+                  private_mode: !snapshot.context.private_mode,
+                })
+              )
+            }
+          >
+            {snapshot.context.private_mode ? "Private Mode: ON" : "Private Mode: OFF"}
+          </button>
+
+          <button
+            className={`pp-btn ${snapshot.context.is_password ? "pp-btn-danger" : ""}`}
+            onClick={() =>
+              applyAndUpdate(() =>
+                updateModeAndPrivacy({
+                  mode: snapshot.context.mode,
+                  language: snapshot.context.language,
+                  is_password: !snapshot.context.is_password,
+                })
+              )
+            }
+          >
+            {snapshot.context.is_password ? "Password Field: ON" : "Password Field: OFF"}
+          </button>
+
+          <button className="pp-btn" onClick={() => applyAndUpdate(resetSession)}>
+            Reset Buffer
+          </button>
+        </div>
+      </header>
+
+      {errorMsg && (
+        <div className="pp-card" style={{ borderColor: "var(--danger)", color: "#fecaca" }}>
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="pp-grid">
+        <EditorCanvas
+          snapshot={snapshot}
+          onInsertText={(text) => applyAndUpdate(() => sendEdit({ kind: "insert", text }))}
+          onDeleteLeft={() =>
+            applyAndUpdate(() =>
+              sendEdit({ kind: "delete", left_graphemes: 1, right_graphemes: 0 })
+            )
+          }
+          onCursorJump={(target_grapheme) =>
+            applyAndUpdate(() => sendEdit({ kind: "cursor_jump", target_grapheme }))
+          }
+          onImeStart={(preedit) =>
+            applyAndUpdate(() => sendEdit({ kind: "ime_start", preedit }))
+          }
+          onImeUpdate={(preedit) =>
+            applyAndUpdate(() => sendEdit({ kind: "ime_update", preedit }))
+          }
+          onImeCommit={(text, delayed_ms) =>
+            applyAndUpdate(() => sendEdit({ kind: "ime_commit", text, delayed_ms }))
+          }
+          onImeCancel={() => applyAndUpdate(() => sendEdit({ kind: "ime_cancel" }))}
+          onUndo={() => applyAndUpdate(() => sendEdit({ kind: "undo" }))}
+          onRedo={() => applyAndUpdate(() => sendEdit({ kind: "redo" }))}
+          onAccept={(batchId, candidateId, partialTokens) =>
+            applyAndUpdate(() => acceptCandidate(batchId, candidateId, partialTokens))
+          }
+          onReject={(batchId) =>
+            applyAndUpdate(() => rejectBatch(batchId, "user_dismissed"))
+          }
+        />
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <TelemetryPanel snapshot={snapshot} />
+          <VaultPanel
+            originScope={snapshot.context.origin_scope}
+            entries={vaultEntries}
+            totalEntries={vaultTotals.total}
+            scopeCount={vaultTotals.scopes}
+            onRefresh={refreshVault}
+            onPurgeTerm={(term) =>
+              applyAndUpdate(async () => {
+                const res = await purgeVault({
+                  origin_scope: snapshot.context.origin_scope,
+                  term,
+                });
+                return res.snapshot;
+              })
+            }
+            onPurgeScope={() =>
+              applyAndUpdate(async () => {
+                const res = await purgeVault({
+                  origin_scope: snapshot.context.origin_scope,
+                });
+                return res.snapshot;
+              })
+            }
+            onAgeVault={() =>
+              applyAndUpdate(async () => {
+                const res = await purgeVault({ hours_elapsed: 168 });
+                return res.snapshot;
+              })
+            }
+          />
+          <ReplayPanel
+            verification={verification}
+            demoSummary={demoSummary}
+            onVerifyLiveTrace={async () => {
+              const res = await verifyCurrentTrace();
+              setVerification(res);
+            }}
+            onRunPortfolioDemo={async () => {
+              const d = await runPortfolioDemo();
+              setDemoSummary({
+                session_id: d.session_id,
+                final_text: d.final_text,
+                replay_valid: d.replay_valid,
+                purged_term_removed: d.purged_term_removed,
+                unrelated_term_preserved: d.unrelated_term_preserved,
+                credited_graphemes_saved: d.credit_report.credited_graphemes_saved,
+              });
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
