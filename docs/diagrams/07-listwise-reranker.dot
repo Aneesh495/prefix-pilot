@@ -1,0 +1,19 @@
+digraph RerankerArchitecture {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#38bdf8", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Feat [label="Candidate Feature Matrix [N x 18]\n(trie, vault, corpus, LM, ngram, edit, kb, suffix)"];
+  Proj [label="Linear W1 + b1 + GELU\n[N x H]"];
+  Pool [label="Mean-Pool List Context\n[1 x H] * W_ctx"];
+  Comb [label="Residual Interaction + GELU\n(h1 + ctx_proj)"];
+  Head [label="Linear W2 + b2 -> Logits [N]\n+ ListNet & Margin Loss"];
+  Cal [label="Confidence Calibration\n& Top-K Truncation"];
+
+  Feat -> Proj;
+  Proj -> Pool [label="pool"];
+  Proj -> Comb;
+  Pool -> Comb;
+  Comb -> Head -> Cal;
+}

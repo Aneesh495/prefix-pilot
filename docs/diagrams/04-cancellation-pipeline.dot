@@ -1,0 +1,23 @@
+digraph CancellationPipeline {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#38bdf8", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Req [label="Issue CancellationToken(gen_id)"];
+  Trie [label="Trie + Vault + Corpus Retrieval"];
+  Chk1 [label="token.is_cancelled()?"];
+  Neural [label="Budgeted Neural Decode"];
+  Chk2 [label="token.is_cancelled()?"];
+  Rerank [label="Listwise Rerank & Calibrate"];
+  Drop [label="Discard Stale Batch\n(CancelledSuperseded)", color="#f87171"];
+  Show [label="Emit PredictShown(version, gen_id)", color="#34d399"];
+
+  Req -> Trie -> Chk1;
+  Chk1 -> Drop [label="yes"];
+  Chk1 -> Neural [label="no"];
+  Neural -> Chk2;
+  Chk2 -> Drop [label="yes"];
+  Chk2 -> Rerank [label="no"];
+  Rerank -> Show;
+}

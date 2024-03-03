@@ -1,0 +1,15 @@
+digraph DesktopAndWebIntegration {
+  rankdir=TB;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#a78bfa", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Core [label="Shared Domain Core\n(pp-engine + pp-unicode + pp-neural + pp-vault)"];
+  CLI [label="CLI Entry Points\n(pp-cli: demo, train, oracle, acceptance, verify)"];
+  Web [label="Browser Editor Studio\n(pp-server HTTP + React/TS web/)"];
+  Desk [label="First-Party Desktop Bridge\n(pp.desktop.v1 NDJSON / Unix Socket)"];
+
+  Core -> CLI;
+  Core -> Web;
+  Core -> Desk;
+}

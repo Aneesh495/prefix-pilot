@@ -1,0 +1,14 @@
+digraph KvPrefixCache {
+  rankdir=TB;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#a78bfa", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  NewTok [label="Encode New Context Window Tokens"];
+  LCP [label="Compute Longest Common Prefix\n(0 .. lcp_len) vs cached_tokens"];
+  Reuse [label="Retain Layer K/V Rows [0 .. lcp_len]"];
+  Suffix [label="Run Causal Transformer Forward\nonly on suffix [lcp_len ..]"];
+  Rollout [label="Speculative Multi-Token Branch Rollout\n(truncate back to base_kv_len per branch)"];
+
+  NewTok -> LCP -> Reuse -> Suffix -> Rollout;
+}

@@ -1,0 +1,18 @@
+digraph ImeLifecycle {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#fbbf24", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Idle [label="Idle\n(predictions enabled)"];
+  Comp [label="Composing\n(preedit clauses, ghost suppressed)"];
+  Commit [label="Commit Reconciled\n(delayed_ms tracked, version++)"];
+  Cancel [label="ImeCancel\n(preedit discarded, generation++)"];
+
+  Idle -> Comp [label="compositionstart"];
+  Comp -> Comp [label="compositionupdate"];
+  Comp -> Commit [label="compositionend"];
+  Comp -> Cancel [label="escape / focus loss"];
+  Commit -> Idle [label="resume prediction"];
+  Cancel -> Idle [label="resume prediction"];
+}

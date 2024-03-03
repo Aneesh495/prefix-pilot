@@ -1,0 +1,25 @@
+digraph SystemOverview {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#38bdf8", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  UI [label="Browser Editor / CLI / Desktop Bridge\n(pp-server + web/)"];
+  Buf [label="Incremental Buffer & IME State\n(pp-unicode: UAX #29 & #15)"];
+  Guard [label="Privacy & Field Guard\n(pp-vault::PrivacyGuard)"];
+  Gen [label="Candidate Generators\nTrie | ErrorModel | Vault | Corpus | Ngram"];
+  LM [label="Fluency Transformer + Incremental KV\n(pp-neural)"];
+  Rank [label="Listwise Neural Reranker\n(pp-neural + pp-engine)"];
+  Trace [label="Trace Recorder & Replay Verifier\n(pp-evidence)"];
+
+  UI -> Buf [label="edit / IME / jump"];
+  Buf -> Guard [label="cursor context + gen_id"];
+  Guard -> Gen [label="allowed"];
+  Guard -> UI [label="suppressed if private/IME", style=dashed, color="#f87171"];
+  Gen -> Rank [label="candidate pool"];
+  Buf -> LM [label="token prefix"];
+  LM -> Rank [label="continuations + log_prob"];
+  Rank -> UI [label="top-K calibrated batch"];
+  UI -> Trace [label="observed events + accepts"];
+  Trace -> Guard [label="verify zero leakage", style=dotted];
+}

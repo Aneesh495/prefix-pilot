@@ -1,0 +1,49 @@
+name: Prefix Pilot CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  rust-and-web-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python evaluation deps
+        run: python3 -m pip install numpy scipy
+      - name: Lint documentation and diagrams
+        run: python3 scripts/lint_docs.py
+      - name: Run Python Unicode oracle self-test
+        run: python3 research/unicode_oracle.py --self-test
+      - name: Build and typecheck Web Editor UI
+        working-directory: web
+        run: |
+          npm ci || npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Clippy and Rust workspace tests
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --release
+      - name: Run acceptance verification and negative controls
+        run: |
+          cargo run --release -p pp-cli -- bootstrap --out-dir data/bootstrap
+          cargo run --release -p pp-cli -- acceptance --data-dir data/bootstrap --model-dir models/trained --out-dir evidence/acceptance --source-revision "${GITHUB_SHA}"
+          cargo run --release -p pp-cli -- verify --bundle evidence/acceptance --out evidence/acceptance/verification_report.json
+          cargo run --release -p pp-cli -- neg-controls --bundle evidence/acceptance --out evidence/negative_controls.json

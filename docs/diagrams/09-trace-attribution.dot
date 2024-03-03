@@ -1,0 +1,19 @@
+digraph TraceAttribution {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#34d399", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Shown [label="PredictShown\n(batch_id, version_id, cursor)"];
+  Accept [label="Accept / PartialAccept\n(matches active batch & text)"];
+  Reject [label="Reject / Supersede\n(0 credit)"];
+  Undo [label="Immediate Undo\n(revokes attribution + vault)"];
+  Report [label="KeystrokeCreditReport\n(observed vs simulated separated)"];
+
+  Shown -> Accept [label="user commits"];
+  Shown -> Reject [label="Esc or edit"];
+  Accept -> Undo [label="Ctrl+Z"];
+  Accept -> Report [label="+net_graphemes_saved"];
+  Reject -> Report [label="+0"];
+  Undo -> Report [label="undone=true"];
+}

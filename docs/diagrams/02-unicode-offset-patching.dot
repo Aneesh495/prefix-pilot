@@ -1,0 +1,20 @@
+digraph UnicodeOffsets {
+  rankdir=TB;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#34d399", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Edit [label="Edit Delta: replace [start_byte..end_byte]"];
+  Small [label="Buffer < 4096 graphemes?"];
+  Full [label="Full OffsetIndex::build()"];
+  Anchor [label="Find ASCII whitespace/newline anchors\naround edit window"];
+  Reseg [label="Re-segment UAX #29 clusters\nwithin local slice only"];
+  Shift [label="Shift tail byte, UTF-16, and scalar\noffsets by exact deltas"];
+  Snap [label="Snap cursor/selection to legal\ngrapheme boundary"];
+
+  Edit -> Small;
+  Small -> Full [label="yes"];
+  Small -> Anchor [label="no (100k+ file)"];
+  Anchor -> Reseg -> Shift -> Snap;
+  Full -> Snap;
+}

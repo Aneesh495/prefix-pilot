@@ -1,0 +1,19 @@
+digraph VaultPrivacy {
+  rankdir=LR;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#f87171", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Ctx [label="FieldContext\n(origin_scope, is_password, private_mode)"];
+  Gate [label="PrivacyGuard::can_learn()"];
+  Block [label="Hard Block\n(0 vault writes, 0 ghost text)"];
+  Scope [label="Scoped Vault Bucket\n(keyed strictly by origin_scope)"];
+  Age [label="Exponential Half-Life Aging\n& Threshold Pruning"];
+  Purge [label="Selective Purge\n(by scope / term / full wipe)"];
+
+  Ctx -> Gate;
+  Gate -> Block [label="blocked"];
+  Gate -> Scope [label="opted-in"];
+  Scope -> Age;
+  Scope -> Purge;
+}

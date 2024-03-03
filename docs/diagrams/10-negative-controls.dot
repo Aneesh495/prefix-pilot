@@ -1,0 +1,14 @@
+digraph NegativeControls {
+  rankdir=TB;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#f87171", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Valid [label="Verified Acceptance Bundle"];
+  Mut [label="6 Semantic Mutations\nNC-01..NC-06"];
+  Hash [label="Recompute Ordinary SHA-256\nManifests on Tampered Bundles"];
+  Ver [label="EvidenceVerifier::verify_bundle()"];
+  Reject [label="All 6 Rejected\n(attribution, hash, privacy, purge invariants)", color="#34d399"];
+
+  Valid -> Mut -> Hash -> Ver -> Reject;
+}

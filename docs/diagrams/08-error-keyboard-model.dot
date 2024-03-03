@@ -1,0 +1,17 @@
+digraph ErrorKeyboardModel {
+  rankdir=TB;
+  bgcolor="#0c1118";
+  node [shape=box, style="rounded,filled", fillcolor="#131b26", color="#fbbf24", fontcolor="#e6edf6", fontname="Helvetica", fontsize=11];
+  edge [color="#64748b", fontcolor="#94a3b8", fontname="Helvetica", fontsize=10];
+
+  Layout [label="Keyboard Geometry\n(QWERTY / Dvorak / Colemak / AZERTY)"];
+  Bag [label="Character-Bag Lower Bound Filter"];
+  DP [label="Spatial-Weighted Damerau-Levenshtein\n(adjacent sub & cross-hand transposition)"];
+  Cal [label="Personal Confusion Calibration\n(updated on accepted repair)"];
+  ModeGate [label="Mode Gate\n(Code: hint only | Prose: autocorrect)"];
+
+  Layout -> DP;
+  Bag -> DP [label="pass <= max_dist"];
+  DP -> ModeGate;
+  Cal -> Layout [label="discount factor"];
+}
