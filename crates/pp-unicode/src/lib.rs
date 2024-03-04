@@ -1,22 +1,36 @@
+pub mod bidi;
 pub mod buffer;
 pub mod grapheme;
 pub mod ime;
+pub mod ime_composer;
 pub mod norm;
 pub mod offsets;
 pub mod oracle;
+pub mod surrogate;
+pub mod word_break;
 
+pub use bidi::{
+    analyze_bidi_line, caret_inline_direction, classify_char_bidi, classify_grapheme_bidi,
+    logical_to_visual_grapheme, BaseDirection, BidiClass, BidiLineLayout, BidiRun,
+};
 pub use buffer::{EditDelta, IncrementalBuffer};
 pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
     CursorTokenContext, ScriptClass,
 };
 pub use ime::{ImePhase, ImeSession};
+pub use ime_composer::{ComposerSnapshot, ImeInputScheme, LocalImeComposer};
 pub use norm::{
     fold_diacritics_and_case, normalize_str, normalize_with_cursor_projection, NormForm,
     NormalizedProjection,
 };
 pub use offsets::{OffsetIndex, TextCoordinate};
 pub use oracle::{run_unicode_oracle, OracleSampleStream, UnicodeOracleReport};
+pub use surrogate::{sanitize_utf16_selection, LineColumnCoord, LineColumnIndex};
+pub use word_break::{
+    segment_sentences, segment_words_with_subtokens, sentence_context_around,
+    split_identifier_subtokens, SentenceSpan, WordSpan,
+};
 
 #[cfg(test)]
 mod tests {
@@ -80,5 +94,27 @@ mod tests {
         let report = run_unicode_oracle(1000, 42).unwrap();
         assert_eq!(report.invariant_failures, 0);
         assert!(report.ime_examples_tested > 50);
+    }
+
+    #[test]
+    fn bidi_romaji_deadkey_and_subtokens_behave_cleanly() {
+        let bidi = analyze_bidi_line("\u{0645}\u{0631}\u{062D}\u{0628}\u{0627} hello");
+        assert_eq!(bidi.base_direction, BaseDirection::Rtl);
+        assert!(bidi.has_mixed_scripts);
+
+        let mut romaji = LocalImeComposer::new(ImeInputScheme::JapaneseRomaji);
+        for ch in "nihongo".chars() {
+            romaji.feed_key(ch);
+        }
+        assert_eq!(romaji.commit_all(), "にほんご");
+
+        let mut dk = LocalImeComposer::new(ImeInputScheme::LatinDeadKey);
+        for ch in "caf'e".chars() {
+            dk.feed_key(ch);
+        }
+        assert_eq!(dk.commit_all(), "café");
+
+        let sub = split_identifier_subtokens("validateHTTPConfig_v2");
+        assert_eq!(sub, vec!["validate", "HTTP", "Config", "v", "2"]);
     }
 }
