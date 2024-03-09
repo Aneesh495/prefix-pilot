@@ -1,12 +1,20 @@
 pub mod cache;
 pub mod error_model;
+pub mod kneser_ney;
 pub mod ngram;
+pub mod packed_trie;
+pub mod phonetic;
 pub mod radix_trie;
+pub mod symbol_trie;
 
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
 pub use error_model::{FuzzyErrorModel, RepairCandidate};
+pub use kneser_ney::ModifiedKneserNey;
 pub use ngram::{FrequencyBaseline, NgramBaseline};
+pub use packed_trie::{PackedTrieCodec, TrieMemoryAudit, PACKED_TRIE_MAGIC};
+pub use phonetic::{phonetic_similarity, phonetic_skeleton, PhoneticHint};
 pub use radix_trie::{CompactRadixTrie, TrieEntry, TrieMatch};
+pub use symbol_trie::{CodeSymbolIndex, SymbolEntry, SymbolMatch};
 
 #[cfg(test)]
 mod tests {
@@ -44,5 +52,27 @@ mod tests {
         assert!(!repairs.is_empty());
         assert_eq!(repairs[0].replacement, "receive");
         assert_eq!(repairs[0].raw_damerau_distance, 1);
+    }
+
+    #[test]
+    fn phonetic_packed_trie_kneser_ney_and_symbol_index() {
+        let (sim, exact) = phonetic_similarity("fone", "phone");
+        assert!(exact && sim == 1.0);
+
+        let mut trie = CompactRadixTrie::default();
+        trie.insert("incremental", 10, 100, InputMode::Technical, LanguageTag::English);
+        let (bytes, audit) = PackedTrieCodec::encode(&trie).unwrap();
+        assert_eq!(audit.entry_count, 1);
+        let decoded = PackedTrieCodec::decode(&bytes).unwrap();
+        assert_eq!(decoded.len(), 1);
+
+        let mut kn = ModifiedKneserNey::default();
+        kn.train(&["validate config before mutating state", "validate schema before commit"]);
+        assert!(kn.prob_trigram(Some("validate"), Some("config"), "before") > 0.01);
+
+        let mut syms = CodeSymbolIndex::new();
+        syms.ingest_code_snippet("engine.apply_insert(&text); engine.apply_delete(1, 0);");
+        let hits = syms.query_symbols("apply_", Some("engine"), 4);
+        assert_eq!(hits.len(), 2);
     }
 }
