@@ -1,10 +1,16 @@
 pub mod corpus;
 pub mod privacy;
+pub mod profile;
+pub mod scrubber;
 pub mod vault;
+pub mod wal;
 
 pub use corpus::{CorpusDocument, CorpusRetrievalHit, SafeCorpusRetriever};
 pub use privacy::PrivacyGuard;
+pub use profile::PersonalizationProfile;
+pub use scrubber::{CorpusScrubber, ScrubFinding, ScrubOutcome};
 pub use vault::{PersonalVault, PurgeReport, VaultEntry, VaultHit, VAULT_SCHEMA_VERSION};
+pub use wal::{VaultWal, WalOp, WalRecord, WalRecoveryReport};
 
 #[cfg(test)]
 mod tests {
@@ -112,5 +118,43 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::CorpusUnauthorized);
+    }
+
+    #[test]
+    fn wal_crash_recovery_scrubber_and_profile() {
+        let dir = std::env::temp_dir().join("pp_vault_wal_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let wal_path = dir.join("vault.wal");
+
+        let mut wal = VaultWal::open(&wal_path).unwrap();
+        wal.append(WalOp::Learn {
+            ctx: FieldContext::default(),
+            term: "incremental".into(),
+            prev_token: None,
+            ts_sec: 1000,
+            weight_delta: 2.0,
+        })
+        .unwrap();
+        // Simulate mid-write crash appending truncated JSON line without trailing newline
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&wal_path).unwrap();
+        write!(f, "{{\"seq\":2,\"op\":{{\"op\":\"learn\"").unwrap();
+        drop(f);
+
+        let (vault, rec) = VaultWal::recover_into(&wal_path, PrivacyPolicy::default(), None).unwrap();
+        assert_eq!(rec.records_replayed, 1);
+        assert!(rec.truncated_partial_tail_bytes > 0);
+        assert!(vault.contains_term_anywhere("incremental"));
+
+        let scrub = CorpusScrubber::scrub("contact user@example.com with key sk-1234567890abcdef1234");
+        assert!(scrub.had_secrets_or_pii);
+        assert!(!scrub.sanitized_text.contains("user@example.com"));
+        assert!(!scrub.sanitized_text.contains("sk-1234567890abcdef1234"));
+
+        let mut prof = PersonalizationProfile::new(pp_types::KeyboardLayout::Qwerty);
+        prof.record_acceptance(InputMode::Code, 2);
+        assert!(prof.acceptance_rate(InputMode::Code) > 0.5);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
