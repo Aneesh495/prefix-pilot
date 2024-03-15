@@ -1,13 +1,25 @@
+pub mod beam_decoder;
+pub mod calibration;
 pub mod decoder;
 pub mod kv_cache;
+pub mod quantize;
+pub mod repair_lm;
 pub mod reranker;
 pub mod tensor;
 pub mod tokenizer;
 pub mod trainer;
 pub mod transformer;
+pub mod vocab_stats;
 
+pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
+pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
+pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
+pub use repair_lm::{
+    build_repair_dataset, repair_mode_feature, train_repair_seed, RepairScorer,
+    RepairScorerSnapshot, RepairTrainingPair, REPAIR_FEATURE_DIM,
+};
 pub use reranker::{
     build_feature_matrix, extract_candidate_features, ListwiseReranker, ListwiseRerankerSnapshot,
     RERANKER_FEATURE_DIM,
@@ -19,6 +31,7 @@ pub use trainer::{
     train_reranker_seed, RerankerTrainingExample, TrainedBundle, DEFAULT_TRAINING_SEEDS,
 };
 pub use transformer::{FluencyTransformer, FluencyTransformerSnapshot};
+pub use vocab_stats::{audit_tokenizer, ModeTokenStats, TokenizerAuditReport};
 
 #[cfg(test)]
 mod tests {
@@ -162,5 +175,58 @@ mod tests {
         assert!(rr_sum.test_mrr > 0.4);
         let feats = build_feature_matrix(&exs[0].candidates, exs[0].prefix_graphemes, InputMode::Prose, BoundaryTag::WordStart);
         assert_eq!(rr.score_batch(&feats).len(), exs[0].candidates.len());
+    }
+
+    #[test]
+    fn quantize_repair_beam_calibration_and_vocab_audit() {
+        let cfg = NeuralModelConfig {
+            vocab_size: 280,
+            d_model: 16,
+            n_heads: 2,
+            n_layers: 1,
+            d_ff: 32,
+            max_seq_len: 24,
+            ..Default::default()
+        };
+        let model = FluencyTransformer::from_random_init(cfg.clone(), 42);
+        let q_audit = audit_transformer_quantization(&model);
+        assert!(q_audit.compression_ratio > 3.0);
+        assert!(q_audit.cosine_similarity > 0.99);
+
+        let (_rep, rep_sum) = train_repair_seed(16, 101, 40).unwrap();
+        assert!(rep_sum.test_mrr > 0.7);
+
+        let tok = HybridTokenizer::train_bpe(&["validate configuration before saving"], 280);
+        let tok_audit = audit_tokenizer(
+            &tok,
+            &[
+                ("validate configuration", InputMode::Technical, LanguageTag::English),
+                ("日本語テスト", InputMode::Multilingual, LanguageTag::Japanese),
+            ],
+        );
+        assert!(tok_audit.roundtrip_lossless_verified);
+
+        let mut kv = IncrementalKvCache::new(cfg.n_layers, cfg.d_model, cfg.max_seq_len);
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        let beam = beam_decode_continuations(
+            &model,
+            &tok,
+            &mut kv,
+            "val",
+            InputMode::Prose,
+            LanguageTag::English,
+            3,
+            4,
+            25_000,
+            &flag,
+        )
+        .unwrap();
+        assert!(!beam.cancelled);
+
+        let cal = fit_temperature_and_ece(
+            &[(2.5, true), (1.8, true), (-2.1, false), (-1.4, false), (0.3, true), (-0.2, false)],
+            5,
+        );
+        assert!(cal.calibrated_brier <= cal.raw_brier + 1e-6);
     }
 }
