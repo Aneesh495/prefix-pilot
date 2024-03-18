@@ -1,17 +1,25 @@
 pub mod cancel;
+pub mod governor;
+pub mod multi_token;
 pub mod pipeline;
 pub mod postprocess;
+pub mod recovery;
 pub mod replay;
 pub mod simulator;
+pub mod triggers;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
+pub use governor::{LatencyGovernor, NeuralExecutionPlan};
+pub use multi_token::{MultiTokenPlanner, MultiTokenStepState};
 pub use pipeline::{EngineTelemetry, PrefixPilotEngine};
 pub use postprocess::{
     apply_case_policy, apply_suffix_agreement, calibrate_confidences, deduplicate_candidates,
     slice_partial_tokens,
 };
+pub use recovery::{RecoveryLoadSummary, SessionCheckpoint, SessionRecoveryStore};
 pub use replay::{ReplayVerificationOutcome, TraceReplayer};
 pub use simulator::{simulate_document_entry, SimulationSummary};
+pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
 
 #[cfg(test)]
 mod tests {
@@ -105,5 +113,55 @@ mod tests {
             .accept_candidate(&batch.batch_id, &batch.candidates[0].candidate_id, None)
             .unwrap_err();
         assert_eq!(err.code, pp_types::ErrorCode::SupersededGeneration);
+    }
+
+    #[test]
+    fn governor_multitoken_triggers_and_crash_recovery() {
+        let mut gov = LatencyGovernor::default();
+        for _ in 0..8 {
+            gov.observe(400, 15_000);
+        }
+        let budget = pp_types::BudgetConfig::default();
+        let (plan, _) = gov.plan(12_000, &budget, true);
+        assert_eq!(plan, NeuralExecutionPlan::SkipNeuralUseFastPath);
+
+        let mt0 = MultiTokenPlanner::initial_state("validate config before saving", 1);
+        assert_eq!(mt0.preview_text, "validate ");
+        let mt1 = MultiTokenPlanner::expand_one_token(&mt0);
+        assert_eq!(mt1.selected_tokens, 2);
+        let mt2 = MultiTokenPlanner::shrink_one_token(&mt1);
+        assert_eq!(mt2.selected_tokens, 1);
+
+        let trig = TriggerPolicyEngine::evaluate(
+            &TriggerState {
+                consecutive_deletes: 3,
+                last_event_ts_ms: 1000,
+                last_delete_ts_ms: 980,
+            },
+            1000,
+            3,
+            pp_types::BoundaryTag::WordStart,
+            InputMode::Prose,
+            &budget,
+        );
+        assert_eq!(trig, TriggerDecision::SuppressBackspaceHysteresis);
+
+        let dir = std::env::temp_dir().join("pp_engine_recovery_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let cp_path = dir.join("checkpoint.json");
+        SessionRecoveryStore::save_checkpoint_atomic(
+            &cp_path,
+            "s1",
+            "hello",
+            5,
+            3,
+            &FieldContext::default(),
+            10,
+            2,
+        )
+        .unwrap();
+        let loaded = SessionRecoveryStore::load_verified_checkpoint(&cp_path).unwrap();
+        assert_eq!(loaded.buffer_text, "hello");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
