@@ -1,7 +1,9 @@
 pub mod benchmarks;
 pub mod corpora;
+pub mod heap_audit;
 pub mod neg_controls;
 pub mod verifier;
+pub mod workload_suites;
 
 pub use benchmarks::{
     load_or_train_bundle, run_g02_training_and_eval, run_g03_latency_bench,
@@ -12,8 +14,10 @@ pub use benchmarks::{
 pub use corpora::{
     build_frozen_corpus_manifest, load_corpus_manifest, save_corpus_manifest, CorpusManifest,
 };
+pub use heap_audit::{audit_engine_heap, EngineHeapAuditReport, MemorySubsystemAudit};
 pub use neg_controls::run_negative_controls;
 pub use verifier::{write_evidence_bundle, EvidenceBundleManifest, EvidenceVerifier};
+pub use workload_suites::{run_workload_suites, WorkloadCaseResult, WorkloadSuiteReport};
 
 #[cfg(test)]
 mod tests {
@@ -84,6 +88,20 @@ mod tests {
         let neg = run_negative_controls(&bundle_dir).unwrap();
         assert_eq!(neg.total_controls, 6);
         assert!(neg.all_rejected, "neg results: {:?}", neg.results);
+
+        let wl = run_workload_suites(&cfg, &corpus, Some(&bundle)).unwrap();
+        assert!(wl.all_passed, "workloads failed: {:?}", wl.results);
+
+        let mut eng = pp_engine::PrefixPilotEngine::new(
+            cfg,
+            pp_types::FieldContext::default(),
+            "heap_test",
+            pp_types::TraceSourceKind::LiveCliOperator,
+        )
+        .unwrap();
+        seed_engine_from_train_split(&mut eng, &corpus, Some(&bundle));
+        let heap = audit_engine_heap(&mut eng).unwrap();
+        assert!(heap.within_total_budget);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
