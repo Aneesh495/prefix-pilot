@@ -1,18 +1,22 @@
 use clap::{Parser, Subcommand};
 use pp_engine::{PrefixPilotEngine, TraceReplayer};
 use pp_evidence::{
-    build_frozen_corpus_manifest, load_corpus_manifest, load_or_train_bundle,
+    audit_engine_heap, build_frozen_corpus_manifest, load_corpus_manifest, load_or_train_bundle,
     run_g02_training_and_eval, run_g03_latency_bench, run_g04_lifecycle_check,
     run_g05_multilingual_and_errors, run_negative_controls, run_portfolio_demo,
-    save_corpus_manifest, seed_engine_from_train_split, write_evidence_bundle, EvidenceVerifier,
+    run_workload_suites, save_corpus_manifest, seed_engine_from_train_split, write_evidence_bundle,
+    EvidenceVerifier,
 };
-use pp_server::{run_http_server, DesktopBridgeHandler, DesktopRequest, DESKTOP_PROTOCOL_VERSION};
+use pp_server::{
+    run_desktop_conformance_suite, run_http_server, DesktopBridgeHandler, DesktopRequest,
+    DESKTOP_PROTOCOL_VERSION,
+};
 use pp_types::{
     sha256_hex, ArtifactHashEntry, EngineConfig, FieldContext, HardwareProfile, InputMode,
     LanguageTag, ReleaseManifest, Result, TraceSession, TraceSourceKind,
 };
-use pp_unicode::run_unicode_oracle;
-use pp_vault::PersonalVault;
+use pp_unicode::{run_unicode_oracle, ImeInputScheme, LocalImeComposer};
+use pp_vault::{CorpusScrubber, PersonalVault};
 use std::fs;
 use std::path::PathBuf;
 
@@ -152,6 +156,34 @@ enum Commands {
         out_dir: PathBuf,
         #[arg(long, default_value = "HEAD")]
         source_revision: String,
+    },
+    /// Runs targeted workload suites (form entry, code safety, multilingual diacritics, delayed IME, midword).
+    Workloads {
+        #[arg(long, default_value = "data/bootstrap")]
+        data_dir: PathBuf,
+        #[arg(long, default_value = "models/trained")]
+        model_dir: PathBuf,
+    },
+    /// Audits memory and storage budgets across all engine subsystems.
+    AuditHeap {
+        #[arg(long, default_value = "data/bootstrap")]
+        data_dir: PathBuf,
+        #[arg(long, default_value = "models/trained")]
+        model_dir: PathBuf,
+    },
+    /// Runs the multi-window pp.desktop.v1 protocol conformance suite.
+    DesktopConformance,
+    /// Scrubs PII, emails, and API tokens from a text input before corpus ingestion.
+    ScrubCorpus {
+        #[arg(long)]
+        text: String,
+    },
+    /// Simulates stateful Romaji, Hangul Jamo, or Latin dead-key IME composition.
+    ImeCompose {
+        #[arg(long, default_value = "romaji")]
+        scheme: String,
+        #[arg(long)]
+        keys: String,
     },
 }
 
@@ -641,6 +673,63 @@ fn run() -> Result<()> {
             if !verification.overall_passed || !neg.all_rejected {
                 std::process::exit(2);
             }
+        }
+        Commands::Workloads { data_dir, model_dir } => {
+            let manifest = ensure_manifest(&data_dir)?;
+            let bundle = load_or_train_bundle(&cfg, &manifest, &model_dir).ok();
+            let rep = run_workload_suites(&cfg, &manifest, bundle.as_ref())?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.all_passed {
+                std::process::exit(2);
+            }
+        }
+        Commands::AuditHeap { data_dir, model_dir } => {
+            let manifest = ensure_manifest(&data_dir)?;
+            let bundle = load_or_train_bundle(&cfg, &manifest, &model_dir).ok();
+            let mut engine = PrefixPilotEngine::new(
+                cfg,
+                FieldContext::default(),
+                "cli_heap_audit",
+                TraceSourceKind::LiveCliOperator,
+            )?;
+            seed_engine_from_train_split(&mut engine, &manifest, bundle.as_ref());
+            let rep = audit_engine_heap(&mut engine)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.within_total_budget {
+                std::process::exit(2);
+            }
+        }
+        Commands::DesktopConformance => {
+            let rep = run_desktop_conformance_suite(&cfg)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.all_passed {
+                std::process::exit(2);
+            }
+        }
+        Commands::ScrubCorpus { text } => {
+            let outcome = CorpusScrubber::scrub(&text);
+            println!("{}", serde_json::to_string_pretty(&outcome)?);
+        }
+        Commands::ImeCompose { scheme, keys } => {
+            let mode = match scheme.as_str() {
+                "hangul" => ImeInputScheme::KoreanJamo,
+                "deadkey" => ImeInputScheme::LatinDeadKey,
+                _ => ImeInputScheme::JapaneseRomaji,
+            };
+            let mut composer = LocalImeComposer::new(mode);
+            let mut steps = Vec::new();
+            for ch in keys.chars() {
+                steps.push(composer.feed_key(ch));
+            }
+            let committed = composer.commit_all();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "scheme": scheme,
+                    "steps": steps,
+                    "committed": committed,
+                }))?
+            );
         }
     }
     Ok(())

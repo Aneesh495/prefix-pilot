@@ -366,6 +366,24 @@ fn handle_api(
                 Err(e) => json_err(500, &e.message),
             }
         }
+        (&Method::Get, "/api/workloads") => {
+            match pp_evidence::run_workload_suites(&st.cfg, &st.corpus, st.bundle.as_ref()) {
+                Ok(rep) => json_ok(&rep),
+                Err(e) => json_err(500, &e.message),
+            }
+        }
+        (&Method::Get, "/api/heap") => {
+            match pp_evidence::audit_engine_heap(&mut st.engine) {
+                Ok(rep) => json_ok(&rep),
+                Err(e) => json_err(500, &e.message),
+            }
+        }
+        (&Method::Get, "/api/desktop/conformance") => {
+            match crate::desktop_client::run_desktop_conformance_suite(&st.cfg) {
+                Ok(rep) => json_ok(&rep),
+                Err(e) => json_err(500, &e.message),
+            }
+        }
         _ => json_err(404, "unknown api endpoint"),
     }
 }

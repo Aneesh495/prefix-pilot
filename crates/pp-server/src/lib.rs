@@ -1,9 +1,11 @@
 pub mod desktop_bridge;
+pub mod desktop_client;
 pub mod http;
 
 pub use desktop_bridge::{
     DesktopBridgeHandler, DesktopRequest, DesktopResponse, DESKTOP_PROTOCOL_VERSION,
 };
+pub use desktop_client::{run_desktop_conformance_suite, DesktopConformanceReport};
 pub use http::run_http_server;
 
 #[cfg(test)]
@@ -49,5 +51,8 @@ mod tests {
         // FocusLost cancels pending state cleanly
         let fl = handler.handle_request(DesktopRequest::FocusLost);
         assert!(matches!(fl, DesktopResponse::Ack { .. }));
+
+        let conf = run_desktop_conformance_suite(&EngineConfig::default()).unwrap();
+        assert!(conf.all_passed);
     }
 }
