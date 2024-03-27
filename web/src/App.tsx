@@ -11,9 +11,14 @@ import {
   updateModeAndPrivacy,
   verifyCurrentTrace,
 } from "./api";
+import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
+import { CandidateInspector } from "./components/CandidateInspector";
 import { EditorCanvas } from "./components/EditorCanvas";
+import { ImeSandbox } from "./components/ImeSandbox";
+import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
 import { ReplayPanel } from "./components/ReplayPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
+import { TraceTimeline } from "./components/TraceTimeline";
 import { VaultPanel } from "./components/VaultPanel";
 import type {
   EditorSnapshotDto,
@@ -23,7 +28,10 @@ import type {
   VaultEntry,
 } from "./types";
 
+type ActiveTab = "studio" | "trace" | "keyboard_ime" | "diagnostics";
+
 export const App: React.FC = () => {
+  const [tab, setTab] = React.useState<ActiveTab>("studio");
   const [snapshot, setSnapshot] = React.useState<EditorSnapshotDto | null>(null);
   const [vaultEntries, setVaultEntries] = React.useState<VaultEntry[]>([]);
   const [vaultTotals, setVaultTotals] = React.useState({ total: 0, scopes: 0 });
@@ -78,6 +86,33 @@ export const App: React.FC = () => {
         <div className="pp-brand">
           <h1>Prefix Pilot</h1>
           <p>Local edit-aware autocomplete, Unicode/IME safety, and replayable credit verification</p>
+        </div>
+
+        <div className="pp-controls-row">
+          <button
+            className={`pp-btn ${tab === "studio" ? "pp-btn-primary" : ""}`}
+            onClick={() => setTab("studio")}
+          >
+            Editor Studio
+          </button>
+          <button
+            className={`pp-btn ${tab === "trace" ? "pp-btn-primary" : ""}`}
+            onClick={() => setTab("trace")}
+          >
+            Trace &amp; Features
+          </button>
+          <button
+            className={`pp-btn ${tab === "keyboard_ime" ? "pp-btn-primary" : ""}`}
+            onClick={() => setTab("keyboard_ime")}
+          >
+            Keyboard &amp; IME
+          </button>
+          <button
+            className={`pp-btn ${tab === "diagnostics" ? "pp-btn-primary" : ""}`}
+            onClick={() => setTab("diagnostics")}
+          >
+            Workloads &amp; Heap
+          </button>
         </div>
 
         <div className="pp-controls-row">
@@ -163,91 +198,120 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <div className="pp-grid">
-        <EditorCanvas
-          snapshot={snapshot}
-          onInsertText={(text) => applyAndUpdate(() => sendEdit({ kind: "insert", text }))}
-          onDeleteLeft={() =>
-            applyAndUpdate(() =>
-              sendEdit({ kind: "delete", left_graphemes: 1, right_graphemes: 0 })
-            )
-          }
-          onCursorJump={(target_grapheme) =>
-            applyAndUpdate(() => sendEdit({ kind: "cursor_jump", target_grapheme }))
-          }
-          onImeStart={(preedit) =>
-            applyAndUpdate(() => sendEdit({ kind: "ime_start", preedit }))
-          }
-          onImeUpdate={(preedit) =>
-            applyAndUpdate(() => sendEdit({ kind: "ime_update", preedit }))
-          }
-          onImeCommit={(text, delayed_ms) =>
-            applyAndUpdate(() => sendEdit({ kind: "ime_commit", text, delayed_ms }))
-          }
-          onImeCancel={() => applyAndUpdate(() => sendEdit({ kind: "ime_cancel" }))}
-          onUndo={() => applyAndUpdate(() => sendEdit({ kind: "undo" }))}
-          onRedo={() => applyAndUpdate(() => sendEdit({ kind: "redo" }))}
-          onAccept={(batchId, candidateId, partialTokens) =>
-            applyAndUpdate(() => acceptCandidate(batchId, candidateId, partialTokens))
-          }
-          onReject={(batchId) =>
-            applyAndUpdate(() => rejectBatch(batchId, "user_dismissed"))
-          }
-        />
-
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <TelemetryPanel snapshot={snapshot} />
-          <VaultPanel
-            originScope={snapshot.context.origin_scope}
-            entries={vaultEntries}
-            totalEntries={vaultTotals.total}
-            scopeCount={vaultTotals.scopes}
-            onRefresh={refreshVault}
-            onPurgeTerm={(term) =>
-              applyAndUpdate(async () => {
-                const res = await purgeVault({
-                  origin_scope: snapshot.context.origin_scope,
-                  term,
-                });
-                return res.snapshot;
-              })
+      {tab === "studio" && (
+        <div className="pp-grid">
+          <EditorCanvas
+            snapshot={snapshot}
+            onInsertText={(text) => applyAndUpdate(() => sendEdit({ kind: "insert", text }))}
+            onDeleteLeft={() =>
+              applyAndUpdate(() =>
+                sendEdit({ kind: "delete", left_graphemes: 1, right_graphemes: 0 })
+              )
             }
-            onPurgeScope={() =>
-              applyAndUpdate(async () => {
-                const res = await purgeVault({
-                  origin_scope: snapshot.context.origin_scope,
-                });
-                return res.snapshot;
-              })
+            onCursorJump={(target_grapheme) =>
+              applyAndUpdate(() => sendEdit({ kind: "cursor_jump", target_grapheme }))
             }
-            onAgeVault={() =>
-              applyAndUpdate(async () => {
-                const res = await purgeVault({ hours_elapsed: 168 });
-                return res.snapshot;
-              })
+            onImeStart={(preedit) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_start", preedit }))
+            }
+            onImeUpdate={(preedit) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_update", preedit }))
+            }
+            onImeCommit={(text, delayed_ms) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_commit", text, delayed_ms }))
+            }
+            onImeCancel={() => applyAndUpdate(() => sendEdit({ kind: "ime_cancel" }))}
+            onUndo={() => applyAndUpdate(() => sendEdit({ kind: "undo" }))}
+            onRedo={() => applyAndUpdate(() => sendEdit({ kind: "redo" }))}
+            onAccept={(batchId, candidateId, partialTokens) =>
+              applyAndUpdate(() => acceptCandidate(batchId, candidateId, partialTokens))
+            }
+            onReject={(batchId) =>
+              applyAndUpdate(() => rejectBatch(batchId, "user_dismissed"))
             }
           />
-          <ReplayPanel
-            verification={verification}
-            demoSummary={demoSummary}
-            onVerifyLiveTrace={async () => {
-              const res = await verifyCurrentTrace();
-              setVerification(res);
-            }}
-            onRunPortfolioDemo={async () => {
-              const d = await runPortfolioDemo();
-              setDemoSummary({
-                session_id: d.session_id,
-                final_text: d.final_text,
-                replay_valid: d.replay_valid,
-                purged_term_removed: d.purged_term_removed,
-                unrelated_term_preserved: d.unrelated_term_preserved,
-                credited_graphemes_saved: d.credit_report.credited_graphemes_saved,
-              });
-            }}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <TelemetryPanel snapshot={snapshot} />
+            <VaultPanel
+              originScope={snapshot.context.origin_scope}
+              entries={vaultEntries}
+              totalEntries={vaultTotals.total}
+              scopeCount={vaultTotals.scopes}
+              onRefresh={refreshVault}
+              onPurgeTerm={(term) =>
+                applyAndUpdate(async () => {
+                  const res = await purgeVault({
+                    origin_scope: snapshot.context.origin_scope,
+                    term,
+                  });
+                  return res.snapshot;
+                })
+              }
+              onPurgeScope={() =>
+                applyAndUpdate(async () => {
+                  const res = await purgeVault({
+                    origin_scope: snapshot.context.origin_scope,
+                  });
+                  return res.snapshot;
+                })
+              }
+              onAgeVault={() =>
+                applyAndUpdate(async () => {
+                  const res = await purgeVault({ hours_elapsed: 168 });
+                  return res.snapshot;
+                })
+              }
+            />
+            <ReplayPanel
+              verification={verification}
+              demoSummary={demoSummary}
+              onVerifyLiveTrace={async () => {
+                const res = await verifyCurrentTrace();
+                setVerification(res);
+              }}
+              onRunPortfolioDemo={async () => {
+                const d = await runPortfolioDemo();
+                setDemoSummary({
+                  session_id: d.session_id,
+                  final_text: d.final_text,
+                  replay_valid: d.replay_valid,
+                  purged_term_removed: d.purged_term_removed,
+                  unrelated_term_preserved: d.unrelated_term_preserved,
+                  credited_graphemes_saved: d.credit_report.credited_graphemes_saved,
+                });
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {tab === "trace" && (
+        <div className="pp-grid">
+          <TraceTimeline snapshot={snapshot} />
+          <CandidateInspector candidates={snapshot.prediction?.candidates ?? []} />
+        </div>
+      )}
+
+      {tab === "keyboard_ime" && (
+        <div className="pp-grid">
+          <KeyboardHeatmap />
+          <ImeSandbox
+            onImeStart={(preedit) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_start", preedit }))
+            }
+            onImeUpdate={(preedit) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_update", preedit }))
+            }
+            onImeCommit={(text, delayed_ms) =>
+              applyAndUpdate(() => sendEdit({ kind: "ime_commit", text, delayed_ms }))
+            }
+            onImeCancel={() => applyAndUpdate(() => sendEdit({ kind: "ime_cancel" }))}
           />
         </div>
-      </div>
+      )}
+
+      {tab === "diagnostics" && <AcceptanceDashboard />}
     </div>
   );
 };
