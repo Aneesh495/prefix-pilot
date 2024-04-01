@@ -6,7 +6,9 @@ pub mod ime_composer;
 pub mod norm;
 pub mod offsets;
 pub mod oracle;
+pub mod script_profiles;
 pub mod surrogate;
+pub mod unicode_tables;
 pub mod word_break;
 
 pub use bidi::{
@@ -26,7 +28,9 @@ pub use norm::{
 };
 pub use offsets::{OffsetIndex, TextCoordinate};
 pub use oracle::{run_unicode_oracle, OracleSampleStream, UnicodeOracleReport};
+pub use script_profiles::ScriptLocaleProfile;
 pub use surrogate::{sanitize_utf16_selection, LineColumnCoord, LineColumnIndex};
+pub use unicode_tables::{count_complex_clusters, gcb_property, segment_uax29_clusters, GcbProperty};
 pub use word_break::{
     segment_sentences, segment_words_with_subtokens, sentence_context_around,
     split_identifier_subtokens, SentenceSpan, WordSpan,
@@ -116,5 +120,13 @@ mod tests {
 
         let sub = split_identifier_subtokens("validateHTTPConfig_v2");
         assert_eq!(sub, vec!["validate", "HTTP", "Config", "v", "2"]);
+
+        let sample = "cafe\u{0301} \u{1F469}\u{200D}\u{1F52C}\u{1F1FA}\u{1F1F8} \u{1100}\u{1161}\r\nx";
+        let ours = segment_uax29_clusters(sample);
+        let ref_clusters: Vec<&str> = unicode_segmentation::UnicodeSegmentation::graphemes(sample, true).collect();
+        assert_eq!(ours, ref_clusters);
+
+        let fr = ScriptLocaleProfile::for_language(LanguageTag::French);
+        assert_eq!(fr.strip_elision_prefix("l'editeur"), ("l'", "editeur"));
     }
 }
