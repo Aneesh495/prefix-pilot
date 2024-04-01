@@ -1,6 +1,9 @@
 pub mod cache;
+pub mod dawg;
 pub mod error_model;
+pub mod fuzzy_automaton;
 pub mod kneser_ney;
+pub mod morphology;
 pub mod ngram;
 pub mod packed_trie;
 pub mod phonetic;
@@ -8,8 +11,11 @@ pub mod radix_trie;
 pub mod symbol_trie;
 
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
+pub use dawg::{CompactDawg, DawgNode, DawgStats};
 pub use error_model::{FuzzyErrorModel, RepairCandidate};
+pub use fuzzy_automaton::{AutomatonHit, FuzzyTrieAutomaton};
 pub use kneser_ney::ModifiedKneserNey;
+pub use morphology::{InflectionCandidate, MorphologyExpander};
 pub use ngram::{FrequencyBaseline, NgramBaseline};
 pub use packed_trie::{PackedTrieCodec, TrieMemoryAudit, PACKED_TRIE_MAGIC};
 pub use phonetic::{phonetic_similarity, phonetic_skeleton, PhoneticHint};
@@ -74,5 +80,23 @@ mod tests {
         syms.ingest_code_snippet("engine.apply_insert(&text); engine.apply_delete(1, 0);");
         let hits = syms.query_symbols("apply_", Some("engine"), 4);
         assert_eq!(hits.len(), 2);
+
+        let dawg = CompactDawg::from_sorted_terms(&[
+            ("validation", 10),
+            ("validations", 5),
+            ("verification", 10),
+            ("verifications", 5),
+        ]);
+        assert!(dawg.contains("verification"));
+        assert!(dawg.stats().compression_ratio > 1.0);
+
+        let stem = MorphologyExpander::stem("configurations", LanguageTag::English);
+        assert_eq!(stem, "configur");
+
+        let mut trie2 = CompactRadixTrie::default();
+        trie2.insert("configuration", 30, 100, InputMode::Prose, LanguageTag::English);
+        trie2.insert("confirmation", 15, 100, InputMode::Prose, LanguageTag::English);
+        let auto_hits = FuzzyTrieAutomaton::search(&trie2, "configuraton", 2, 3);
+        assert_eq!(auto_hits[0].surface, "configuration");
     }
 }

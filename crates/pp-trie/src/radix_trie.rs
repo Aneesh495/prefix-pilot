@@ -71,6 +71,10 @@ impl CompactRadixTrie {
         self.nodes.len()
     }
 
+    pub fn node(&self, idx: usize) -> &TrieNode {
+        &self.nodes[idx]
+    }
+
     fn mode_bit(mode: InputMode) -> u8 {
         match mode {
             InputMode::Prose => 1 << 0,
