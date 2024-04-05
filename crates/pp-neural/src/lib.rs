@@ -1,10 +1,14 @@
 pub mod beam_decoder;
 pub mod calibration;
+pub mod contrastive_ranker;
 pub mod decoder;
+pub mod gru_lm;
 pub mod kv_cache;
+pub mod lr_scheduler;
 pub mod quantize;
 pub mod repair_lm;
 pub mod reranker;
+pub mod simd_ops;
 pub mod tensor;
 pub mod tokenizer;
 pub mod trainer;
@@ -13,8 +17,11 @@ pub mod vocab_stats;
 
 pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
 pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
+pub use contrastive_ranker::{CrossContextScorer, CrossContextSnapshot};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
+pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
+pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
 pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
 pub use repair_lm::{
     build_repair_dataset, repair_mode_feature, train_repair_seed, RepairScorer,
@@ -24,6 +31,7 @@ pub use reranker::{
     build_feature_matrix, extract_candidate_features, ListwiseReranker, ListwiseRerankerSnapshot,
     RERANKER_FEATURE_DIM,
 };
+pub use simd_ops::{dot_unrolled_8, matmul_tiled};
 pub use tensor::{softmax_inplace, Matrix, ParamState};
 pub use tokenizer::{HybridTokenizer, MERGE_BASE_OFFSET as BPE_MERGE_BASE};
 pub use trainer::{
@@ -228,5 +236,42 @@ mod tests {
             5,
         );
         assert!(cal.calibrated_brier <= cal.raw_brier + 1e-6);
+
+        // GRU BPTT finite-difference gradient check
+        let gcfg = GruConfig {
+            vocab_size: 32,
+            d_hidden: 8,
+            grad_clip_norm: 1.0,
+            learning_rate: 1e-2,
+            weight_decay: 0.0,
+        };
+        let mut gru = GruLanguageModel::from_random_init(gcfg, 9);
+        gru.zero_grad();
+        let _ = gru.forward_backward(&[1, 5, 8], &[5, 8, 2]);
+        let an = gru.w_out.grad.data[0];
+        let eps = 1e-3_f32;
+        let mut gp = gru.clone();
+        gp.w_out.val.data[0] += eps;
+        gp.zero_grad();
+        let lp = gp.forward_backward(&[1, 5, 8], &[5, 8, 2]);
+        let mut gm = gru.clone();
+        gm.w_out.val.data[0] -= eps;
+        gm.zero_grad();
+        let lm = gm.forward_backward(&[1, 5, 8], &[5, 8, 2]);
+        let fd = (lp - lm) / (2.0 * eps);
+        assert!((an - fd).abs() < 2e-3, "GRU grad mismatch {} vs {}", an, fd);
+
+        let mut cc = CrossContextScorer::from_random_init(32, 8, 3);
+        let l0 = cc.train_contrastive_step(&[4, 5], &[9], &[&[11], &[12]], 0.05, 1);
+        let l1 = cc.train_contrastive_step(&[4, 5], &[9], &[&[11], &[12]], 0.05, 2);
+        assert!(l1 <= l0 + 1e-4);
+
+        let a = Matrix::rand_normal_scaled(8, 12, 0.5, &mut rand::SeedableRng::seed_from_u64(1));
+        let b = Matrix::rand_normal_scaled(12, 10, 0.5, &mut rand::SeedableRng::seed_from_u64(2));
+        let c1 = crate::tensor::matmul(&a, &b);
+        let c2 = matmul_tiled(&a, &b, 4);
+        for (x, y) in c1.data.iter().zip(c2.data.iter()) {
+            assert!((x - y).abs() < 1e-4);
+        }
     }
 }
