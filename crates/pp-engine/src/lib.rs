@@ -1,14 +1,19 @@
 pub mod cancel;
+pub mod code_context;
+pub mod form_context;
 pub mod governor;
 pub mod multi_token;
 pub mod pipeline;
 pub mod postprocess;
 pub mod recovery;
 pub mod replay;
+pub mod session_analytics;
 pub mod simulator;
 pub mod triggers;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
+pub use code_context::{analyze_code_cursor, CodeCursorAnalysis, CodeLexicalZone};
+pub use form_context::{match_form_slot, FormSlotMatch};
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
 pub use multi_token::{MultiTokenPlanner, MultiTokenStepState};
 pub use pipeline::{EngineTelemetry, PrefixPilotEngine};
@@ -18,6 +23,7 @@ pub use postprocess::{
 };
 pub use recovery::{RecoveryLoadSummary, SessionCheckpoint, SessionRecoveryStore};
 pub use replay::{ReplayVerificationOutcome, TraceReplayer};
+pub use session_analytics::{summarize_trace_analytics, ModeAnalytics, SessionAnalyticsReport};
 pub use simulator::{simulate_document_entry, SimulationSummary};
 pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
 
@@ -163,5 +169,13 @@ mod tests {
         let loaded = SessionRecoveryStore::load_verified_checkpoint(&cp_path).unwrap();
         assert_eq!(loaded.buffer_text, "hello");
         let _ = std::fs::remove_dir_all(&dir);
+
+        let code_a = analyze_code_cursor("fn test() { let x = engine.apply_");
+        assert_eq!(code_a.zone, CodeLexicalZone::MemberAccess);
+        assert_eq!(code_a.brace_depth, 1);
+
+        let slot = match_form_slot("Status: ver").unwrap();
+        assert_eq!(slot.slot_name, "status");
+        assert_eq!(slot.suggestions[0], "verified");
     }
 }
