@@ -99,7 +99,9 @@ impl HybridTokenizer {
                 bytes: merged_bytes.clone(),
             });
             tok.pair_lookup.insert((left, right), merged_id);
-            if merged_id == tok.id_to_bytes.len() {
+            if merged_id < tok.id_to_bytes.len() {
+                tok.id_to_bytes[merged_id] = merged_bytes;
+            } else {
                 tok.id_to_bytes.push(merged_bytes);
             }
 
