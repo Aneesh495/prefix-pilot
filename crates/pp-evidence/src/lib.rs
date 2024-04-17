@@ -1,10 +1,16 @@
+pub mod architecture_ablation;
 pub mod benchmarks;
 pub mod corpora;
+pub mod corpus_prose_tech;
 pub mod heap_audit;
 pub mod neg_controls;
+pub mod regret_audit;
 pub mod verifier;
 pub mod workload_suites;
 
+pub use architecture_ablation::{
+    run_architecture_ablation, ArchitectureAblationReport, ArchitectureComparisonRow,
+};
 pub use benchmarks::{
     load_or_train_bundle, run_g02_training_and_eval, run_g03_latency_bench,
     run_g04_lifecycle_check, run_g05_multilingual_and_errors, run_portfolio_demo,
@@ -14,8 +20,10 @@ pub use benchmarks::{
 pub use corpora::{
     build_frozen_corpus_manifest, load_corpus_manifest, save_corpus_manifest, CorpusManifest,
 };
+pub use corpus_prose_tech::extended_permission_cleared_fixtures;
 pub use heap_audit::{audit_engine_heap, EngineHeapAuditReport, MemorySubsystemAudit};
 pub use neg_controls::run_negative_controls;
+pub use regret_audit::{audit_session_regret, RegretAuditReport};
 pub use verifier::{write_evidence_bundle, EvidenceBundleManifest, EvidenceVerifier};
 pub use workload_suites::{run_workload_suites, WorkloadCaseResult, WorkloadSuiteReport};
 
@@ -93,7 +101,7 @@ mod tests {
         assert!(wl.all_passed, "workloads failed: {:?}", wl.results);
 
         let mut eng = pp_engine::PrefixPilotEngine::new(
-            cfg,
+            cfg.clone(),
             pp_types::FieldContext::default(),
             "heap_test",
             pp_types::TraceSourceKind::LiveCliOperator,
@@ -102,6 +110,13 @@ mod tests {
         seed_engine_from_train_split(&mut eng, &corpus, Some(&bundle));
         let heap = audit_engine_heap(&mut eng).unwrap();
         assert!(heap.within_total_budget);
+
+        let regret = audit_session_regret(&demo.trace, 0.5);
+        assert!(regret.passed);
+
+        let ab = run_architecture_ablation(&cfg, &corpus, 8).unwrap();
+        assert_eq!(ab.comparison_table.len(), 5);
+        assert!(ab.tokenizer_audit.roundtrip_lossless_verified);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
