@@ -384,7 +384,13 @@ fn handle_api(
                 Err(e) => json_err(500, &e.message),
             }
         }
-        _ => json_err(404, "unknown api endpoint"),
+        _ => {
+            if let Some(resp) = crate::batch_api::handle_batch_endpoint(path, &body_str, &mut st) {
+                resp
+            } else {
+                json_err(404, "unknown api endpoint")
+            }
+        }
     }
 }
 

@@ -11,6 +11,7 @@ pp-evidence = { path = "../pp-evidence" }
 pp-neural = { path = "../pp-neural" }
 pp-types = { path = "../pp-types" }
 pp-unicode = { path = "../pp-unicode" }
+pp-vault = { path = "../pp-vault" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tiny_http = { workspace = true }

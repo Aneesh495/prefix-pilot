@@ -1,12 +1,15 @@
+pub mod batch_api;
 pub mod desktop_bridge;
 pub mod desktop_client;
 pub mod http;
+pub mod macos_ax_bridge;
 
 pub use desktop_bridge::{
     DesktopBridgeHandler, DesktopRequest, DesktopResponse, DESKTOP_PROTOCOL_VERSION,
 };
 pub use desktop_client::{run_desktop_conformance_suite, DesktopConformanceReport};
 pub use http::run_http_server;
+pub use macos_ax_bridge::{AxFieldSnapshot, AxPolicyDecision, MacOsAxAdapter};
 
 #[cfg(test)]
 mod tests {
@@ -54,5 +57,25 @@ mod tests {
 
         let conf = run_desktop_conformance_suite(&EngineConfig::default()).unwrap();
         assert!(conf.all_passed);
+
+        let mut h2 = DesktopBridgeHandler::new(EngineConfig::default()).unwrap();
+        let (dec, resp) = MacOsAxAdapter::dispatch_ax_snapshot(
+            &mut h2,
+            &AxFieldSnapshot {
+                bundle_id: "com.apple.keychainaccess".into(),
+                ax_role: "AXTextField".into(),
+                ax_subrole: None,
+                secure_event_input_enabled: false,
+                field_title: "note".into(),
+                visible_prefix: "sec".into(),
+                selected_range_len: 0,
+                ime_marked_range_len: 0,
+            },
+        );
+        assert!(dec.is_password_or_secure);
+        match resp {
+            DesktopResponse::Prediction { batch } => assert!(batch.candidates.is_empty()),
+            _ => panic!("expected suppressed prediction"),
+        }
     }
 }
