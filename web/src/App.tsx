@@ -13,9 +13,12 @@ import {
 } from "./api";
 import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
 import { CandidateInspector } from "./components/CandidateInspector";
+import { CorpusExplorer } from "./components/CorpusExplorer";
+import { DesktopBridgePanel } from "./components/DesktopBridgePanel";
 import { EditorCanvas } from "./components/EditorCanvas";
 import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
+import { ModelAblationView } from "./components/ModelAblationView";
 import { ReplayPanel } from "./components/ReplayPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { TraceTimeline } from "./components/TraceTimeline";
@@ -28,7 +31,7 @@ import type {
   VaultEntry,
 } from "./types";
 
-type ActiveTab = "studio" | "trace" | "keyboard_ime" | "diagnostics";
+type ActiveTab = "studio" | "trace" | "keyboard_ime" | "corpus_ablation" | "diagnostics";
 
 export const App: React.FC = () => {
   const [tab, setTab] = React.useState<ActiveTab>("studio");
@@ -106,6 +109,12 @@ export const App: React.FC = () => {
             onClick={() => setTab("keyboard_ime")}
           >
             Keyboard &amp; IME
+          </button>
+          <button
+            className={`pp-btn ${tab === "corpus_ablation" ? "pp-btn-primary" : ""}`}
+            onClick={() => setTab("corpus_ablation")}
+          >
+            Corpora &amp; Ablations
           </button>
           <button
             className={`pp-btn ${tab === "diagnostics" ? "pp-btn-primary" : ""}`}
@@ -311,7 +320,19 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {tab === "diagnostics" && <AcceptanceDashboard />}
+      {tab === "corpus_ablation" && (
+        <div className="pp-grid">
+          <CorpusExplorer />
+          <ModelAblationView />
+        </div>
+      )}
+
+      {tab === "diagnostics" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <AcceptanceDashboard />
+          <DesktopBridgePanel />
+        </div>
+      )}
     </div>
   );
 };
