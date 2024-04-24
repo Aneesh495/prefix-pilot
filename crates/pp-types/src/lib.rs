@@ -3,7 +3,9 @@ pub mod config;
 pub mod error;
 pub mod evidence;
 pub mod keyboard;
+pub mod metrics_types;
 pub mod mode;
+pub mod schema_validator;
 pub mod trace;
 
 pub use candidate::{
@@ -20,7 +22,9 @@ pub use evidence::{
     VerificationReport,
 };
 pub use keyboard::{KeyPosition, KeyboardGeometry, KeyboardLayout};
+pub use metrics_types::{ndcg_at_k, HistogramBucket, LatencyDistribution};
 pub use mode::{BoundaryTag, CasePolicy, FieldContext, InputMode, LanguageTag};
+pub use schema_validator::{SchemaAuditResult, SchemaAuditor};
 pub use trace::{
     AttributionRecord, KeystrokeCreditReport, SimulatedPolicyConfig, TraceEvent, TraceEventPayload,
     TraceSession, TraceSourceKind, TRACE_SCHEMA_VERSION,
@@ -81,5 +85,15 @@ mod tests {
         ctx.private_mode = true;
         assert!(ctx.is_prediction_blocked());
         assert!(!ctx.is_learning_allowed());
+    }
+
+    #[test]
+    fn latency_distribution_ndcg_and_schema_auditor() {
+        let dist = LatencyDistribution::from_samples(&[200, 900, 3_500, 7_000, 14_000]);
+        assert_eq!(dist.count, 5);
+        assert_eq!(dist.p50_us, 3_500);
+        assert!(ndcg_at_k(&[3.0, 2.0, 1.0], 3) > 0.99);
+        let raw_cfg = serde_json::to_string(&EngineConfig::default()).unwrap();
+        assert!(SchemaAuditor::audit_config_json(&raw_cfg).is_ok());
     }
 }
