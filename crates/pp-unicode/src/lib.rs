@@ -1,11 +1,13 @@
 pub mod bidi;
 pub mod buffer;
 pub mod grapheme;
+pub mod grapheme_edit_ops;
 pub mod ime;
 pub mod ime_composer;
 pub mod norm;
 pub mod offsets;
 pub mod oracle;
+pub mod rope_chunked;
 pub mod script_profiles;
 pub mod surrogate;
 pub mod unicode_tables;
@@ -20,6 +22,7 @@ pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
     CursorTokenContext, ScriptClass,
 };
+pub use grapheme_edit_ops::GraphemeEditOps;
 pub use ime::{ImePhase, ImeSession};
 pub use ime_composer::{ComposerSnapshot, ImeInputScheme, LocalImeComposer};
 pub use norm::{
@@ -28,6 +31,7 @@ pub use norm::{
 };
 pub use offsets::{OffsetIndex, TextCoordinate};
 pub use oracle::{run_unicode_oracle, OracleSampleStream, UnicodeOracleReport};
+pub use rope_chunked::ChunkedRope;
 pub use script_profiles::ScriptLocaleProfile;
 pub use surrogate::{sanitize_utf16_selection, LineColumnCoord, LineColumnIndex};
 pub use unicode_tables::{count_complex_clusters, gcb_property, segment_uax29_clusters, GcbProperty};
@@ -128,5 +132,15 @@ mod tests {
 
         let fr = ScriptLocaleProfile::for_language(LanguageTag::French);
         assert_eq!(fr.strip_elision_prefix("l'editeur"), ("l'", "editeur"));
+
+        let mut rope = ChunkedRope::from_str("hello world ".repeat(400).as_str());
+        assert!(rope.chunk_count() >= 2);
+        let orig_g = rope.len_graphemes();
+        rope.insert_at_grapheme(6, "local ").unwrap();
+        assert_eq!(rope.len_graphemes(), orig_g + 6);
+
+        let mut b = IncrementalBuffer::new("abc def", 4096).unwrap();
+        assert_eq!(GraphemeEditOps::delete_word_left(&mut b, InputMode::Prose).unwrap(), 3);
+        assert_eq!(b.text(), "abc ");
     }
 }

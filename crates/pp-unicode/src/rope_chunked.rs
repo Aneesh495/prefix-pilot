@@ -1,0 +1,173 @@
+use pp_types::{ErrorCode, PrefixPilotError, Result};
+use unicode_segmentation::UnicodeSegmentation;
+
+const TARGET_CHUNK_BYTES: usize = 2048;
+const MAX_CHUNK_BYTES: usize = 4096;
+
+#[derive(Debug, Clone)]
+struct RopeChunk {
+    text: String,
+    graphemes: usize,
+    utf16_units: usize,
+}
+
+impl RopeChunk {
+    fn new(text: String) -> Self {
+        let graphemes = text.graphemes(true).count();
+        let utf16_units = text.encode_utf16().count();
+        Self {
+            text,
+            graphemes,
+            utf16_units,
+        }
+    }
+}
+
+/// Chunked UTF-8 rope maintaining per-chunk byte, UTF-16, and grapheme counts
+/// so very large documents avoid full-string reallocations during mid-file edits.
+#[derive(Debug, Clone, Default)]
+pub struct ChunkedRope {
+    chunks: Vec<RopeChunk>,
+    total_bytes: usize,
+    total_graphemes: usize,
+    total_utf16: usize,
+}
+
+impl ChunkedRope {
+    pub fn from_str(text: &str) -> Self {
+        if text.is_empty() {
+            return Self::default();
+        }
+        let mut rope = Self::default();
+        let mut start = 0usize;
+        while start < text.len() {
+            let mut end = (start + TARGET_CHUNK_BYTES).min(text.len());
+            while end < text.len() && !text.is_char_boundary(end) {
+                end += 1;
+            }
+            // Extend to nearest grapheme boundary
+            for (rel, g) in text[start..].grapheme_indices(true) {
+                if start + rel >= end {
+                    end = start + rel + g.len();
+                    break;
+                }
+            }
+            let chunk = RopeChunk::new(text[start..end].to_string());
+            rope.total_bytes += chunk.text.len();
+            rope.total_graphemes += chunk.graphemes;
+            rope.total_utf16 += chunk.utf16_units;
+            rope.chunks.push(chunk);
+            start = end;
+        }
+        rope
+    }
+
+    pub fn chunk_count(&self) -> usize {
+        self.chunks.len()
+    }
+
+    pub fn len_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    pub fn len_graphemes(&self) -> usize {
+        self.total_graphemes
+    }
+
+    pub fn len_utf16(&self) -> usize {
+        self.total_utf16
+    }
+
+    pub fn to_flat_string(&self) -> String {
+        let mut out = String::with_capacity(self.total_bytes);
+        for c in &self.chunks {
+            out.push_str(&c.text);
+        }
+        out
+    }
+
+    pub fn insert_at_grapheme(&mut self, grapheme_idx: usize, inserted: &str) -> Result<()> {
+        if grapheme_idx > self.total_graphemes {
+            return Err(PrefixPilotError::new(
+                ErrorCode::InvalidOffset,
+                format!(
+                    "rope grapheme index {} > total {}",
+                    grapheme_idx, self.total_graphemes
+                ),
+            ));
+        }
+        if self.chunks.is_empty() {
+            *self = Self::from_str(inserted);
+            return Ok(());
+        }
+        let mut acc_g = 0usize;
+        let mut target_c = self.chunks.len() - 1;
+        let mut local_g = self.chunks[target_c].graphemes;
+        for (idx, chunk) in self.chunks.iter().enumerate() {
+            if grapheme_idx <= acc_g + chunk.graphemes {
+                target_c = idx;
+                local_g = grapheme_idx - acc_g;
+                break;
+            }
+            acc_g += chunk.graphemes;
+        }
+
+        let old_chunk = &self.chunks[target_c];
+        let mut byte_off = old_chunk.text.len();
+        for (g_i, (b_i, _)) in old_chunk.text.grapheme_indices(true).enumerate() {
+            if g_i == local_g {
+                byte_off = b_i;
+                break;
+            }
+        }
+        let mut next_text = old_chunk.text.clone();
+        next_text.insert_str(byte_off, inserted);
+
+        self.total_bytes -= old_chunk.text.len();
+        self.total_graphemes -= old_chunk.graphemes;
+        self.total_utf16 -= old_chunk.utf16_units;
+
+        if next_text.len() > MAX_CHUNK_BYTES {
+            let sub = Self::from_str(&next_text);
+            self.total_bytes += sub.total_bytes;
+            self.total_graphemes += sub.total_graphemes;
+            self.total_utf16 += sub.total_utf16;
+            self.chunks.splice(target_c..=target_c, sub.chunks);
+        } else {
+            let nc = RopeChunk::new(next_text);
+            self.total_bytes += nc.text.len();
+            self.total_graphemes += nc.graphemes;
+            self.total_utf16 += nc.utf16_units;
+            self.chunks[target_c] = nc;
+        }
+        Ok(())
+    }
+
+    pub fn slice_grapheme_window(&self, start_g: usize, end_g: usize) -> String {
+        if start_g >= end_g || start_g >= self.total_graphemes {
+            return String::new();
+        }
+        let end_clamped = end_g.min(self.total_graphemes);
+        let mut acc_g = 0usize;
+        let mut out = String::new();
+        for chunk in &self.chunks {
+            let c_end = acc_g + chunk.graphemes;
+            if c_end <= start_g {
+                acc_g = c_end;
+                continue;
+            }
+            if acc_g >= end_clamped {
+                break;
+            }
+            let local_start = start_g.saturating_sub(acc_g);
+            let local_end = (end_clamped - acc_g).min(chunk.graphemes);
+            for (i, g) in chunk.text.graphemes(true).enumerate() {
+                if i >= local_start && i < local_end {
+                    out.push_str(g);
+                }
+            }
+            acc_g = c_end;
+        }
+        out
+    }
+}
