@@ -7,7 +7,9 @@ pub mod morphology;
 pub mod ngram;
 pub mod packed_trie;
 pub mod phonetic;
+pub mod phrase_trie;
 pub mod radix_trie;
+pub mod spell_rules;
 pub mod symbol_trie;
 
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
@@ -19,7 +21,9 @@ pub use morphology::{InflectionCandidate, MorphologyExpander};
 pub use ngram::{FrequencyBaseline, NgramBaseline};
 pub use packed_trie::{PackedTrieCodec, TrieMemoryAudit, PACKED_TRIE_MAGIC};
 pub use phonetic::{phonetic_similarity, phonetic_skeleton, PhoneticHint};
+pub use phrase_trie::{PhraseContinuationTrie, PhraseMatch};
 pub use radix_trie::{CompactRadixTrie, TrieEntry, TrieMatch};
+pub use spell_rules::{SpellRuleEngine, SpellRuleMatch};
 pub use symbol_trie::{CodeSymbolIndex, SymbolEntry, SymbolMatch};
 
 #[cfg(test)]
@@ -98,5 +102,14 @@ mod tests {
         trie2.insert("confirmation", 15, 100, InputMode::Prose, LanguageTag::English);
         let auto_hits = FuzzyTrieAutomaton::search(&trie2, "configuraton", 2, 3);
         assert_eq!(auto_hits[0].surface, "configuration");
+
+        let mut pt = PhraseContinuationTrie::default();
+        pt.observe_document("validate config before mutating state", InputMode::Technical);
+        let ph = pt.predict_phrase_continuations(Some("validate"), "con", InputMode::Technical, 3);
+        assert!(!ph.is_empty());
+
+        let rules = SpellRuleEngine::new();
+        assert_eq!(rules.check_token("dont", InputMode::Prose).unwrap().replacement, "don't");
+        assert!(rules.check_token("dont", InputMode::Code).is_none());
     }
 }
