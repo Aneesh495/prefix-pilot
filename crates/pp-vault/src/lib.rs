@@ -1,13 +1,17 @@
 pub mod corpus;
+pub mod corpus_sharding;
 pub mod privacy;
 pub mod profile;
+pub mod retention_policy;
 pub mod scrubber;
 pub mod vault;
 pub mod wal;
 
 pub use corpus::{CorpusDocument, CorpusRetrievalHit, SafeCorpusRetriever};
+pub use corpus_sharding::{ShardedCorpusReader, ShardedIngestStats};
 pub use privacy::PrivacyGuard;
 pub use profile::PersonalizationProfile;
+pub use retention_policy::{DeletionCertificate, RetentionAuditor};
 pub use scrubber::{CorpusScrubber, ScrubFinding, ScrubOutcome};
 pub use vault::{PersonalVault, PurgeReport, VaultEntry, VaultHit, VAULT_SCHEMA_VERSION};
 pub use wal::{VaultWal, WalOp, WalRecord, WalRecoveryReport};
@@ -154,6 +158,12 @@ mod tests {
         let mut prof = PersonalizationProfile::new(pp_types::KeyboardLayout::Qwerty);
         prof.record_acceptance(InputMode::Code, 2);
         assert!(prof.acceptance_rate(InputMode::Code) > 0.5);
+
+        let mut v2 = PersonalVault::new(PrivacyPolicy::default());
+        v2.learn_term(&FieldContext::default(), "ephemeral_key", None, 100, 1.0).unwrap();
+        let cert = RetentionAuditor::purge_with_certificate(&mut v2, None, Some("ephemeral_key"), false);
+        assert!(cert.verified_absent);
+        assert_eq!(cert.entries_removed, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
