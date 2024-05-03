@@ -1,14 +1,18 @@
 pub mod beam_decoder;
+pub mod bpe_trainer;
 pub mod calibration;
 pub mod contrastive_ranker;
 pub mod decoder;
 pub mod gru_lm;
 pub mod kv_cache;
+pub mod kv_compactor;
 pub mod lr_scheduler;
+pub mod online_adapter;
 pub mod quantize;
 pub mod repair_lm;
 pub mod reranker;
 pub mod simd_ops;
+pub mod subword_lm_eval;
 pub mod tensor;
 pub mod tokenizer;
 pub mod trainer;
@@ -16,12 +20,15 @@ pub mod transformer;
 pub mod vocab_stats;
 
 pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
+pub use bpe_trainer::{BpeTrainingReport, PreTokenizer, StreamingBpeTrainer};
 pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
 pub use contrastive_ranker::{CrossContextScorer, CrossContextSnapshot};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
+pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
 pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
+pub use online_adapter::{ScopeLowRankDelta, ScopedAdapterRegistry};
 pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
 pub use repair_lm::{
     build_repair_dataset, repair_mode_feature, train_repair_seed, RepairScorer,
@@ -32,6 +39,7 @@ pub use reranker::{
     RERANKER_FEATURE_DIM,
 };
 pub use simd_ops::{dot_unrolled_8, matmul_tiled};
+pub use subword_lm_eval::{evaluate_fluency_perplexity, PerplexityReport, SlicePerplexity};
 pub use tensor::{softmax_inplace, Matrix, ParamState};
 pub use tokenizer::{HybridTokenizer, MERGE_BASE_OFFSET as BPE_MERGE_BASE};
 pub use trainer::{
@@ -273,5 +281,30 @@ mod tests {
         for (x, y) in c1.data.iter().zip(c2.data.iter()) {
             assert!((x - y).abs() < 1e-4);
         }
+
+        let (bpe_tok, bpe_rep) = StreamingBpeTrainer::train(&["validate config", "validate schema"], 280, 2);
+        assert!(bpe_rep.learned_merges > 0);
+        assert_eq!(bpe_tok.decode_lossy(&bpe_tok.encode_raw("validate")), "validate");
+
+        let perp = evaluate_fluency_perplexity(
+            &model,
+            &bpe_tok,
+            &[("validate config before mutating", InputMode::Technical, LanguageTag::English)],
+        )
+        .unwrap();
+        assert!(perp.overall_bits_per_byte > 0.0);
+
+        let mut reg = ScopedAdapterRegistry::default();
+        let ad = reg.get_or_create("notes.work", 16, 280, 4);
+        ad.adapt_on_accept(&vec![0.1; 16], 42, 0.05);
+        assert_eq!(ad.updates_applied, 1);
+        assert!(reg.purge_scope("notes.work"));
+
+        let mut kv2 = IncrementalKvCache::new(cfg.n_layers, cfg.d_model, cfg.max_seq_len);
+        let toks: Vec<usize> = (0..18).collect();
+        let _ = model.forward_incremental(&toks, &mut kv2).unwrap();
+        let comp = KvWindowCompactor::compact_if_needed(&mut kv2, 3, 10).unwrap();
+        assert_eq!(comp.compacted_len, 10);
+        assert_eq!(kv2.cached_tokens[..3], [0, 1, 2]);
     }
 }
