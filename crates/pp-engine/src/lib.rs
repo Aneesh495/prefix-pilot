@@ -1,8 +1,11 @@
 pub mod cancel;
 pub mod code_context;
+pub mod context_filter;
 pub mod form_context;
+pub mod fuzzy_fusion;
 pub mod governor;
 pub mod multi_token;
+pub mod multilingual_policy;
 pub mod pipeline;
 pub mod postprocess;
 pub mod recovery;
@@ -13,9 +16,12 @@ pub mod triggers;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
 pub use code_context::{analyze_code_cursor, CodeCursorAnalysis, CodeLexicalZone};
+pub use context_filter::CandidateContextFilter;
 pub use form_context::{match_form_slot, FormSlotMatch};
+pub use fuzzy_fusion::AuxiliarySignalFusion;
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
 pub use multi_token::{MultiTokenPlanner, MultiTokenStepState};
+pub use multilingual_policy::MultilingualPolicy;
 pub use pipeline::{EngineTelemetry, PrefixPilotEngine};
 pub use postprocess::{
     apply_case_policy, apply_suffix_agreement, calibrate_confidences, deduplicate_candidates,
@@ -177,5 +183,37 @@ mod tests {
         let slot = match_form_slot("Status: ver").unwrap();
         assert_eq!(slot.slot_name, "status");
         assert_eq!(slot.suggestions[0], "verified");
+
+        assert!(MultilingualPolicy::should_insert_space_after_accept(
+            InputMode::Prose,
+            LanguageTag::English,
+            "hello",
+            "world"
+        ));
+        assert!(!MultilingualPolicy::should_insert_space_after_accept(
+            InputMode::Prose,
+            LanguageTag::Japanese,
+            "日本語",
+            "テスト"
+        ));
+
+        let mut pt = pp_trie::PhraseContinuationTrie::default();
+        pt.observe_document("validate config before saving", InputMode::Technical);
+        let aux = AuxiliarySignalFusion::collect_auxiliary_candidates(
+            "dont",
+            None,
+            None,
+            None,
+            InputMode::Prose,
+            &pp_trie::CompactRadixTrie::default(),
+            &pt,
+            &pp_trie::ModifiedKneserNey::default(),
+            &pp_trie::CodeSymbolIndex::new(),
+            &pp_trie::SpellRuleEngine::new(),
+            0,
+        );
+        assert_eq!(aux[0].display_text, "don't");
+        let filtered = CandidateContextFilter::filter(aux, InputMode::Code, 0.5);
+        assert!(filtered.is_empty());
     }
 }
