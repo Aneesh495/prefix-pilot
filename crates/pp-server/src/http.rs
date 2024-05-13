@@ -384,6 +384,10 @@ fn handle_api(
                 Err(e) => json_err(500, &e.message),
             }
         }
+        (&Method::Get, "/api/metrics") => {
+            let payload = crate::metrics_endpoint::build_detailed_metrics(&st);
+            json_ok(&payload)
+        }
         _ => {
             if let Some(resp) = crate::batch_api::handle_batch_endpoint(path, &body_str, &mut st) {
                 resp

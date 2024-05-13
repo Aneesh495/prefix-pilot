@@ -9,6 +9,7 @@ authors.workspace = true
 pp-engine = { path = "../pp-engine" }
 pp-evidence = { path = "../pp-evidence" }
 pp-neural = { path = "../pp-neural" }
+pp-trie = { path = "../pp-trie" }
 pp-types = { path = "../pp-types" }
 pp-unicode = { path = "../pp-unicode" }
 pp-vault = { path = "../pp-vault" }
