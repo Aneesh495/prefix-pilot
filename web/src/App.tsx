@@ -13,9 +13,11 @@ import {
 } from "./api";
 import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
 import { CandidateInspector } from "./components/CandidateInspector";
+import { CodeModePreview } from "./components/CodeModePreview";
 import { CorpusExplorer } from "./components/CorpusExplorer";
 import { DesktopBridgePanel } from "./components/DesktopBridgePanel";
 import { EditorCanvas } from "./components/EditorCanvas";
+import { HelpShortcutsModal } from "./components/HelpShortcutsModal";
 import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
 import { ModelAblationView } from "./components/ModelAblationView";
@@ -23,6 +25,7 @@ import { ReplayPanel } from "./components/ReplayPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { TraceTimeline } from "./components/TraceTimeline";
 import { VaultPanel } from "./components/VaultPanel";
+import { useMonotonicRequestEpoch } from "./hooks/useMonotonicRequestEpoch";
 import type {
   EditorSnapshotDto,
   InputMode,
@@ -35,6 +38,8 @@ type ActiveTab = "studio" | "trace" | "keyboard_ime" | "corpus_ablation" | "diag
 
 export const App: React.FC = () => {
   const [tab, setTab] = React.useState<ActiveTab>("studio");
+  const [helpOpen, setHelpOpen] = React.useState(false);
+  const { nextEpoch, isCurrent } = useMonotonicRequestEpoch();
   const [snapshot, setSnapshot] = React.useState<EditorSnapshotDto | null>(null);
   const [vaultEntries, setVaultEntries] = React.useState<VaultEntry[]>([]);
   const [vaultTotals, setVaultTotals] = React.useState({ total: 0, scopes: 0 });
@@ -65,13 +70,17 @@ export const App: React.FC = () => {
   }, [refreshVault]);
 
   const applyAndUpdate = async (fn: () => Promise<EditorSnapshotDto>) => {
+    const epoch = nextEpoch();
     try {
       setErrorMsg(null);
       const next = await fn();
+      if (!isCurrent(epoch)) return;
       setSnapshot(next);
       await refreshVault();
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      if (isCurrent(epoch)) {
+        setErrorMsg(e instanceof Error ? e.message : String(e));
+      }
     }
   };
 
@@ -195,11 +204,17 @@ export const App: React.FC = () => {
             {snapshot.context.is_password ? "Password Field: ON" : "Password Field: OFF"}
           </button>
 
+          <button className="pp-btn" onClick={() => setHelpOpen(true)}>
+            Shortcuts
+          </button>
+
           <button className="pp-btn" onClick={() => applyAndUpdate(resetSession)}>
             Reset Buffer
           </button>
         </div>
       </header>
+
+      <HelpShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {errorMsg && (
         <div className="pp-card" style={{ borderColor: "var(--danger)", color: "#fecaca" }}>
@@ -242,6 +257,12 @@ export const App: React.FC = () => {
 
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <TelemetryPanel snapshot={snapshot} />
+            {snapshot.context.mode === "code" && (
+              <CodeModePreview
+                text={snapshot.text}
+                cursorGrapheme={snapshot.cursor_grapheme}
+              />
+            )}
             <VaultPanel
               originScope={snapshot.context.origin_scope}
               entries={vaultEntries}
