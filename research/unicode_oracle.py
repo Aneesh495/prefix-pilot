@@ -35,6 +35,18 @@ def is_extend_or_zwj(ch: str) -> bool:
     return False
 
 
+def hangul_kind(cp: int) -> str | None:
+    if 0x1100 <= cp <= 0x115F or 0xA960 <= cp <= 0xA97C:
+        return "L"
+    if 0x1160 <= cp <= 0x11A7 or 0xD7B0 <= cp <= 0xD7C6:
+        return "V"
+    if 0x11A8 <= cp <= 0x11FF or 0xD7CB <= cp <= 0xD7FB:
+        return "T"
+    if 0xAC00 <= cp <= 0xD7A3:
+        return "LV" if (cp - 0xAC00) % 28 == 0 else "LVT"
+    return None
+
+
 def segment_graphemes_oracle(text: str) -> list[str]:
     """
     Independent UAX #29 core extended grapheme cluster segmenter covering
@@ -66,6 +78,25 @@ def segment_graphemes_oracle(text: str) -> list[str]:
                 i += 1
             clusters.append("".join(chars[start:i]))
             continue
+
+        # GB6-GB8: Hangul syllable sequences
+        hk = hangul_kind(cp)
+        if hk is not None:
+            while i < n:
+                nxt_hk = hangul_kind(ord(chars[i]))
+                if hk == "L" and nxt_hk in ("L", "V", "LV", "LVT"):
+                    hk = nxt_hk
+                    i += 1
+                    continue
+                if hk in ("LV", "V") and nxt_hk in ("V", "T"):
+                    hk = nxt_hk
+                    i += 1
+                    continue
+                if hk in ("LVT", "T") and nxt_hk == "T":
+                    hk = nxt_hk
+                    i += 1
+                    continue
+                break
 
         # Consume Extend, ZWJ + Extended_Pictographic chains
         while i < n:
