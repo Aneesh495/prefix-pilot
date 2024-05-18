@@ -1,9 +1,11 @@
 pub mod bidi;
 pub mod buffer;
+pub mod diff_patch;
 pub mod grapheme;
 pub mod grapheme_edit_ops;
 pub mod ime;
 pub mod ime_composer;
+pub mod line_wrap;
 pub mod norm;
 pub mod offsets;
 pub mod oracle;
@@ -18,6 +20,7 @@ pub use bidi::{
     logical_to_visual_grapheme, BaseDirection, BidiClass, BidiLineLayout, BidiRun,
 };
 pub use buffer::{EditDelta, IncrementalBuffer};
+pub use diff_patch::{diff_grapheme_texts, diff_to_trace_payloads, DiffOpKind, GraphemeDiffOp};
 pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
     CursorTokenContext, ScriptClass,
@@ -25,6 +28,7 @@ pub use grapheme::{
 pub use grapheme_edit_ops::GraphemeEditOps;
 pub use ime::{ImePhase, ImeSession};
 pub use ime_composer::{ComposerSnapshot, ImeInputScheme, LocalImeComposer};
+pub use line_wrap::{locate_visual_cursor, wrap_graphemes_to_width, VisualCursorPos, VisualLine};
 pub use norm::{
     fold_diacritics_and_case, normalize_str, normalize_with_cursor_projection, NormForm,
     NormalizedProjection,
@@ -142,5 +146,10 @@ mod tests {
         let mut b = IncrementalBuffer::new("abc def", 4096).unwrap();
         assert_eq!(GraphemeEditOps::delete_word_left(&mut b, InputMode::Prose).unwrap(), 3);
         assert_eq!(b.text(), "abc ");
+
+        let wrapped = wrap_graphemes_to_width("日本語 hello world", 8);
+        assert!(wrapped.len() >= 2);
+        let ops = diff_grapheme_texts("cafe\u{0301} au lait", "caf\u{00E9} black");
+        assert!(!ops.is_empty());
     }
 }
