@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod contextual_bias;
 pub mod dawg;
 pub mod error_model;
 pub mod fuzzy_automaton;
@@ -10,9 +11,11 @@ pub mod phonetic;
 pub mod phrase_trie;
 pub mod radix_trie;
 pub mod spell_rules;
+pub mod suffix_array;
 pub mod symbol_trie;
 
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
+pub use contextual_bias::ContextualTopicBias;
 pub use dawg::{CompactDawg, DawgNode, DawgStats};
 pub use error_model::{FuzzyErrorModel, RepairCandidate};
 pub use fuzzy_automaton::{AutomatonHit, FuzzyTrieAutomaton};
@@ -24,6 +27,7 @@ pub use phonetic::{phonetic_similarity, phonetic_skeleton, PhoneticHint};
 pub use phrase_trie::{PhraseContinuationTrie, PhraseMatch};
 pub use radix_trie::{CompactRadixTrie, TrieEntry, TrieMatch};
 pub use spell_rules::{SpellRuleEngine, SpellRuleMatch};
+pub use suffix_array::{SubstringMatch, SuffixArrayCorpus};
 pub use symbol_trie::{CodeSymbolIndex, SymbolEntry, SymbolMatch};
 
 #[cfg(test)]
@@ -111,5 +115,14 @@ mod tests {
         let rules = SpellRuleEngine::new();
         assert_eq!(rules.check_token("dont", InputMode::Prose).unwrap().replacement, "don't");
         assert!(rules.check_token("dont", InputMode::Code).is_none());
+
+        let sa = SuffixArrayCorpus::build("incremental prefix kv cache and trie");
+        let hits = sa.search_continuations("prefix", 18, 3);
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].snippet.starts_with("prefix kv"));
+
+        let mut bias = ContextualTopicBias::default();
+        bias.observe_context_window("incremental prefix caching verification");
+        assert!(bias.score_term("incremental") > 0.0);
     }
 }
