@@ -1,5 +1,7 @@
 pub mod corpus;
+pub mod corpus_dedup;
 pub mod corpus_sharding;
+pub mod encrypted_export;
 pub mod privacy;
 pub mod profile;
 pub mod retention_policy;
@@ -8,7 +10,9 @@ pub mod vault;
 pub mod wal;
 
 pub use corpus::{CorpusDocument, CorpusRetrievalHit, SafeCorpusRetriever};
+pub use corpus_dedup::NearDuplicateFilter;
 pub use corpus_sharding::{ShardedCorpusReader, ShardedIngestStats};
+pub use encrypted_export::{EncryptedVaultEnvelope, VaultExportCodec, VAULT_EXPORT_SCHEMA};
 pub use privacy::PrivacyGuard;
 pub use profile::PersonalizationProfile;
 pub use retention_policy::{DeletionCertificate, RetentionAuditor};
@@ -164,6 +168,17 @@ mod tests {
         let cert = RetentionAuditor::purge_with_certificate(&mut v2, None, Some("ephemeral_key"), false);
         assert!(cert.verified_absent);
         assert_eq!(cert.entries_removed, 1);
+
+        let mut v3 = PersonalVault::new(PrivacyPolicy::default());
+        v3.learn_term(&FieldContext::default(), "telemetry", None, 200, 2.0).unwrap();
+        let env = VaultExportCodec::seal(&v3, "strong_pass_123", 77).unwrap();
+        let reopened = VaultExportCodec::open(&env, "strong_pass_123", PrivacyPolicy::default()).unwrap();
+        assert!(reopened.contains_term_anywhere("telemetry"));
+        assert!(VaultExportCodec::open(&env, "wrong_pass", PrivacyPolicy::default()).is_err());
+
+        let mut dedup = NearDuplicateFilter::new(3);
+        assert!(dedup.check_and_register("d1", "incremental prefix kv cache").is_none());
+        assert_eq!(dedup.check_and_register("d2", "incremental prefix kv cache").as_deref(), Some("d1"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
