@@ -1,6 +1,8 @@
+pub mod attention_probe;
 pub mod beam_decoder;
 pub mod bpe_trainer;
 pub mod calibration;
+pub mod checkpoint_diff;
 pub mod contrastive_ranker;
 pub mod decoder;
 pub mod gru_lm;
@@ -17,11 +19,14 @@ pub mod tensor;
 pub mod tokenizer;
 pub mod trainer;
 pub mod transformer;
+pub mod unigram_tokenizer;
 pub mod vocab_stats;
 
+pub use attention_probe::{probe_transformer_attention, AttentionProbeReport, TokenSaliency};
 pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
 pub use bpe_trainer::{BpeTrainingReport, PreTokenizer, StreamingBpeTrainer};
 pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
+pub use checkpoint_diff::{diff_transformer_checkpoints, CheckpointDiffSummary};
 pub use contrastive_ranker::{CrossContextScorer, CrossContextSnapshot};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
@@ -47,6 +52,7 @@ pub use trainer::{
     train_reranker_seed, RerankerTrainingExample, TrainedBundle, DEFAULT_TRAINING_SEEDS,
 };
 pub use transformer::{FluencyTransformer, FluencyTransformerSnapshot};
+pub use unigram_tokenizer::{UnigramLmTokenizer, UnigramPiece};
 pub use vocab_stats::{audit_tokenizer, ModeTokenStats, TokenizerAuditReport};
 
 #[cfg(test)]
@@ -306,5 +312,20 @@ mod tests {
         let comp = KvWindowCompactor::compact_if_needed(&mut kv2, 3, 10).unwrap();
         assert_eq!(comp.compacted_len, 10);
         assert_eq!(kv2.cached_tokens[..3], [0, 1, 2]);
+
+        let utok = UnigramLmTokenizer::train_from_corpus(&["validate configuration", "validate schema"], 64);
+        let pieces = utok.tokenize_viterbi("validate");
+        assert_eq!(pieces.concat(), "validate");
+
+        let probe = probe_transformer_attention(
+            &model,
+            &[0, 4, 9, 40],
+            &["<bos>".into(), "<prose>".into(), "<en>".into(), "v".into()],
+        );
+        assert_eq!(probe.layer_entropies.len(), cfg.n_layers);
+
+        let m2 = FluencyTransformer::from_random_init(cfg.clone(), 202);
+        let cdiff = diff_transformer_checkpoints(&model.to_snapshot(), &m2.to_snapshot());
+        assert!(cdiff.l2_distance > 0.1);
     }
 }
