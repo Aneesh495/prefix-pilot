@@ -4,6 +4,8 @@ pub mod context_filter;
 pub mod form_context;
 pub mod fuzzy_fusion;
 pub mod governor;
+pub mod interactive_session;
+pub mod keystroke_model;
 pub mod multi_token;
 pub mod multilingual_policy;
 pub mod pipeline;
@@ -12,6 +14,7 @@ pub mod recovery;
 pub mod replay;
 pub mod session_analytics;
 pub mod simulator;
+pub mod snippet_engine;
 pub mod triggers;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
@@ -20,6 +23,8 @@ pub use context_filter::CandidateContextFilter;
 pub use form_context::{match_form_slot, FormSlotMatch};
 pub use fuzzy_fusion::AuxiliarySignalFusion;
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
+pub use interactive_session::{TabSummary, WorkspaceSessionManager};
+pub use keystroke_model::{KeystrokeEffortModel, MotorCostReport};
 pub use multi_token::{MultiTokenPlanner, MultiTokenStepState};
 pub use multilingual_policy::MultilingualPolicy;
 pub use pipeline::{EngineTelemetry, PrefixPilotEngine};
@@ -31,6 +36,7 @@ pub use recovery::{RecoveryLoadSummary, SessionCheckpoint, SessionRecoveryStore}
 pub use replay::{ReplayVerificationOutcome, TraceReplayer};
 pub use session_analytics::{summarize_trace_analytics, ModeAnalytics, SessionAnalyticsReport};
 pub use simulator::{simulate_document_entry, SimulationSummary};
+pub use snippet_engine::{SnippetCatalog, SnippetTemplate};
 pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
 
 #[cfg(test)]
@@ -215,5 +221,13 @@ mod tests {
         assert_eq!(aux[0].display_text, "don't");
         let filtered = CandidateContextFilter::filter(aux, InputMode::Code, 0.5);
         assert!(filtered.is_empty());
+
+        let snips = SnippetCatalog::new();
+        assert_eq!(snips.match_prefix("fn_", InputMode::Code).len(), 1);
+
+        let mut ws = WorkspaceSessionManager::new(EngineConfig::default()).unwrap();
+        ws.open_tab("tab_code", FieldContext { mode: InputMode::Code, origin_scope: "code.rs".into(), ..Default::default() }, TraceSourceKind::LiveBrowserUi).unwrap();
+        assert_eq!(ws.list_tabs().len(), 2);
+        ws.switch_tab("tab_main").unwrap();
     }
 }
