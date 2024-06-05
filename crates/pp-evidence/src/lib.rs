@@ -1,9 +1,11 @@
 pub mod architecture_ablation;
 pub mod benchmarks;
 pub mod corpora;
+pub mod corpus_multilingual_extra;
 pub mod corpus_prose_tech;
 pub mod export_report;
 pub mod heap_audit;
+pub mod motor_cost_eval;
 pub mod neg_controls;
 pub mod regret_audit;
 pub mod stress_harness;
@@ -22,9 +24,11 @@ pub use benchmarks::{
 pub use corpora::{
     build_frozen_corpus_manifest, load_corpus_manifest, save_corpus_manifest, CorpusManifest,
 };
+pub use corpus_multilingual_extra::extended_multilingual_and_code_fixtures;
 pub use corpus_prose_tech::extended_permission_cleared_fixtures;
 pub use export_report::write_markdown_dossier;
 pub use heap_audit::{audit_engine_heap, EngineHeapAuditReport, MemorySubsystemAudit};
+pub use motor_cost_eval::{audit_trace_motor_savings, MotorSavingsAudit};
 pub use neg_controls::run_negative_controls;
 pub use regret_audit::{audit_session_regret, RegretAuditReport};
 pub use stress_harness::{run_rapid_burst_stress, StressBurstReport};
@@ -124,6 +128,9 @@ mod tests {
 
         let stress = run_rapid_burst_stress(&cfg, 25).unwrap();
         assert!(stress.passed);
+
+        let motor = audit_trace_motor_savings(&demo.trace);
+        assert!(motor.net_positive_effort);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
