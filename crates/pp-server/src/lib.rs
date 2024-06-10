@@ -4,6 +4,7 @@ pub mod desktop_client;
 pub mod http;
 pub mod macos_ax_bridge;
 pub mod metrics_endpoint;
+pub mod workspace_routes;
 
 pub use desktop_bridge::{
     DesktopBridgeHandler, DesktopRequest, DesktopResponse, DESKTOP_PROTOCOL_VERSION,

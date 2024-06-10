@@ -391,6 +391,8 @@ fn handle_api(
         _ => {
             if let Some(resp) = crate::batch_api::handle_batch_endpoint(path, &body_str, &mut st) {
                 resp
+            } else if let Some(resp) = crate::workspace_routes::handle_workspace_extension_route(path, &mut st) {
+                resp
             } else {
                 json_err(404, "unknown api endpoint")
             }
