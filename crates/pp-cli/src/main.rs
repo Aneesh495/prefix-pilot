@@ -1,3 +1,5 @@
+mod commands;
+
 use clap::{Parser, Subcommand};
 use pp_engine::{PrefixPilotEngine, TraceReplayer};
 use pp_evidence::{
@@ -184,6 +186,49 @@ enum Commands {
         scheme: String,
         #[arg(long)]
         keys: String,
+    },
+    /// Runs 5-way architecture ablation (Transformer vs GRU vs Kneser-Ney vs N-gram vs Frequency).
+    Ablate {
+        #[arg(long, default_value = "data/bootstrap")]
+        data_dir: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value_t = 30)]
+        steps: usize,
+    },
+    /// Compares Byte-only, BPE, and Unigram Viterbi tokenizers plus int8 quantization fidelity.
+    TokenizerCompare {
+        #[arg(long, default_value = "data/bootstrap")]
+        data_dir: PathBuf,
+    },
+    /// Evaluates net KLM motor-effort savings and undo-regret rate for an exported trace.
+    MotorAudit {
+        #[arg(long)]
+        trace: PathBuf,
+    },
+    /// Runs the rapid-burst cancellation and stale-batch rejection stress harness.
+    BurstStress {
+        #[arg(long, default_value_t = 120)]
+        iterations: usize,
+    },
+    /// Probes Transformer attention layer entropies and top-attended context tokens.
+    ProbeAttention {
+        #[arg(long)]
+        text: String,
+    },
+    /// Streams and deduplicates a local corpus file into PII-scrubbed shards.
+    StreamCorpus {
+        #[arg(long)]
+        file: PathBuf,
+    },
+    /// Summarizes frozen and extended permission-cleared corpus splits.
+    CorpusSummary,
+    /// Computes minimal grapheme-safe diffs between two text files as trace payloads.
+    DiffDocs {
+        #[arg(long)]
+        old_file: PathBuf,
+        #[arg(long)]
+        new_file: PathBuf,
     },
 }
 
@@ -730,6 +775,30 @@ fn run() -> Result<()> {
                     "committed": committed,
                 }))?
             );
+        }
+        Commands::Ablate { data_dir, out, steps } => {
+            commands::ablate_cmd::execute_ablate(&data_dir, out.as_deref(), steps)?;
+        }
+        Commands::TokenizerCompare { data_dir } => {
+            commands::ablate_cmd::execute_tokenizer_compare(&data_dir)?;
+        }
+        Commands::MotorAudit { trace } => {
+            commands::audit_cmd::execute_motor_audit(&trace)?;
+        }
+        Commands::BurstStress { iterations } => {
+            commands::audit_cmd::execute_burst_stress(iterations)?;
+        }
+        Commands::ProbeAttention { text } => {
+            commands::audit_cmd::execute_probe_attention(&text)?;
+        }
+        Commands::StreamCorpus { file } => {
+            commands::corpus_cmd::execute_stream_corpus(&file)?;
+        }
+        Commands::CorpusSummary => {
+            commands::corpus_cmd::execute_corpus_summary()?;
+        }
+        Commands::DiffDocs { old_file, new_file } => {
+            commands::replay_cmd::execute_diff_docs(&old_file, &new_file)?;
         }
     }
     Ok(())
