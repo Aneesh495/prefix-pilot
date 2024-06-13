@@ -12,6 +12,7 @@ import {
   verifyCurrentTrace,
 } from "./api";
 import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
+import { AttentionProbeView } from "./components/AttentionProbeView";
 import { CandidateInspector } from "./components/CandidateInspector";
 import { CodeModePreview } from "./components/CodeModePreview";
 import { CorpusExplorer } from "./components/CorpusExplorer";
@@ -21,6 +22,7 @@ import { HelpShortcutsModal } from "./components/HelpShortcutsModal";
 import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
 import { ModelAblationView } from "./components/ModelAblationView";
+import { MotorSavingsPanel } from "./components/MotorSavingsPanel";
 import { ReplayPanel } from "./components/ReplayPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { TraceTimeline } from "./components/TraceTimeline";
@@ -318,8 +320,14 @@ export const App: React.FC = () => {
 
       {tab === "trace" && (
         <div className="pp-grid">
-          <TraceTimeline snapshot={snapshot} />
-          <CandidateInspector candidates={snapshot.prediction?.candidates ?? []} />
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <TraceTimeline snapshot={snapshot} />
+            <MotorSavingsPanel />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <CandidateInspector candidates={snapshot.prediction?.candidates ?? []} />
+            <AttentionProbeView />
+          </div>
         </div>
       )}
 
