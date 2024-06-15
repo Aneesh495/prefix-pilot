@@ -2,6 +2,7 @@ pub mod attention_probe;
 pub mod beam_decoder;
 pub mod bpe_trainer;
 pub mod calibration;
+pub mod char_cnn_lm;
 pub mod checkpoint_diff;
 pub mod contrastive_ranker;
 pub mod decoder;
@@ -14,6 +15,7 @@ pub mod quantize;
 pub mod repair_lm;
 pub mod reranker;
 pub mod simd_ops;
+pub mod speculative_decode;
 pub mod subword_lm_eval;
 pub mod tensor;
 pub mod tokenizer;
@@ -26,6 +28,10 @@ pub use attention_probe::{probe_transformer_attention, AttentionProbeReport, Tok
 pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
 pub use bpe_trainer::{BpeTrainingReport, PreTokenizer, StreamingBpeTrainer};
 pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
+pub use char_cnn_lm::{
+    train_char_conv_seed, CausalConvBlock, CausalConvBlockSnapshot, CharConvConfig, CharConvLm,
+    CharConvLmSnapshot,
+};
 pub use checkpoint_diff::{diff_transformer_checkpoints, CheckpointDiffSummary};
 pub use contrastive_ranker::{CrossContextScorer, CrossContextSnapshot};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
@@ -44,6 +50,7 @@ pub use reranker::{
     RERANKER_FEATURE_DIM,
 };
 pub use simd_ops::{dot_unrolled_8, matmul_tiled};
+pub use speculative_decode::{SpeculativeDecoder, SpeculativeVerifyResult};
 pub use subword_lm_eval::{evaluate_fluency_perplexity, PerplexityReport, SlicePerplexity};
 pub use tensor::{softmax_inplace, Matrix, ParamState};
 pub use tokenizer::{HybridTokenizer, MERGE_BASE_OFFSET as BPE_MERGE_BASE};
@@ -327,5 +334,44 @@ mod tests {
         let m2 = FluencyTransformer::from_random_init(cfg.clone(), 202);
         let cdiff = diff_transformer_checkpoints(&model.to_snapshot(), &m2.to_snapshot());
         assert!(cdiff.l2_distance > 0.1);
+
+        let ccfg = CharConvConfig {
+            vocab_size: 280,
+            d_channels: 16,
+            kernel_size: 3,
+            dilations: vec![1, 2],
+            learning_rate: 5e-3,
+            weight_decay: 0.0,
+        };
+        let mut cnn = CharConvLm::from_random_init(ccfg.clone(), 17);
+        let cin = [0usize, 4, 9, 40, 41, 42];
+        let ctgt = [4usize, 9, 40, 41, 42, 1];
+        cnn.zero_grad();
+        let _ = cnn.forward_backward(&cin, &ctgt);
+        let can = cnn.w_out.grad.data[0];
+        let ceps = 1e-3_f32;
+        let mut cp = cnn.clone();
+        cp.w_out.val.data[0] += ceps;
+        cp.zero_grad();
+        let clp = cp.forward_backward(&cin, &ctgt);
+        let mut cm = cnn.clone();
+        cm.w_out.val.data[0] -= ceps;
+        cm.zero_grad();
+        let clm = cm.forward_backward(&cin, &ctgt);
+        let cfd = (clp - clm) / (2.0 * ceps);
+        assert!((can - cfd).abs() < 2e-3, "CharConv grad mismatch {} vs {}", can, cfd);
+
+        let spec = SpeculativeDecoder::verify_draft(
+            &model,
+            &bpe_tok,
+            &mut kv2,
+            "val",
+            "idate config",
+            InputMode::Technical,
+            LanguageTag::English,
+            64,
+        )
+        .unwrap();
+        assert!(spec.acceptance_rate >= 0.0 && spec.acceptance_rate <= 1.0);
     }
 }
