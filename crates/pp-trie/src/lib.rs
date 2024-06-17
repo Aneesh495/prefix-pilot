@@ -1,3 +1,4 @@
+pub mod bloom_filter;
 pub mod cache;
 pub mod contextual_bias;
 pub mod dawg;
@@ -14,6 +15,7 @@ pub mod spell_rules;
 pub mod suffix_array;
 pub mod symbol_trie;
 
+pub use bloom_filter::LexiconMembershipFilter;
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
 pub use contextual_bias::ContextualTopicBias;
 pub use dawg::{CompactDawg, DawgNode, DawgStats};
@@ -124,5 +126,12 @@ mod tests {
         let mut bias = ContextualTopicBias::default();
         bias.observe_context_window("incremental prefix caching verification");
         assert!(bias.score_term("incremental") > 0.0);
+
+        let mut bloom = LexiconMembershipFilter::with_capacity(256, 12);
+        bloom.insert("incremental");
+        bloom.insert("telemetry");
+        assert!(bloom.probably_contains("incremental"));
+        assert!(bloom.probably_contains("telemetry"));
+        assert!(!bloom.probably_contains("zzzz_not_inserted_xyz"));
     }
 }
