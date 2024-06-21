@@ -1,3 +1,4 @@
+pub mod audit_log;
 pub mod corpus;
 pub mod corpus_dedup;
 pub mod corpus_sharding;
@@ -9,6 +10,7 @@ pub mod scrubber;
 pub mod vault;
 pub mod wal;
 
+pub use audit_log::{PrivacyAuditAction, PrivacyAuditEntry, PrivacyAuditLedger};
 pub use corpus::{CorpusDocument, CorpusRetrievalHit, SafeCorpusRetriever};
 pub use corpus_dedup::NearDuplicateFilter;
 pub use corpus_sharding::{ShardedCorpusReader, ShardedIngestStats};
@@ -179,6 +181,12 @@ mod tests {
         let mut dedup = NearDuplicateFilter::new(3);
         assert!(dedup.check_and_register("d1", "incremental prefix kv cache").is_none());
         assert_eq!(dedup.check_and_register("d2", "incremental prefix kv cache").as_deref(), Some("d1"));
+
+        let mut ledger = PrivacyAuditLedger::default();
+        ledger.record(100, PrivacyAuditAction::PrivacyEnabled { origin_scope: "notes".into() });
+        ledger.record(105, PrivacyAuditAction::SelectivePurge { origin_scope: Some("notes".into()), term: None, removed: 2 });
+        assert_eq!(ledger.len(), 2);
+        assert!(ledger.verify_chain().is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
