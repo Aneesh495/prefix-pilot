@@ -1,5 +1,6 @@
 pub mod bidi;
 pub mod buffer;
+pub mod case_folding;
 pub mod diff_patch;
 pub mod grapheme;
 pub mod grapheme_edit_ops;
@@ -20,6 +21,7 @@ pub use bidi::{
     logical_to_visual_grapheme, BaseDirection, BidiClass, BidiLineLayout, BidiRun,
 };
 pub use buffer::{EditDelta, IncrementalBuffer};
+pub use case_folding::{ObservedCaseShape, UnicodeCaseEngine};
 pub use diff_patch::{diff_grapheme_texts, diff_to_trace_payloads, DiffOpKind, GraphemeDiffOp};
 pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
@@ -47,7 +49,7 @@ pub use word_break::{
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pp_types::{BoundaryTag, InputMode, LanguageTag};
+    use pp_types::{BoundaryTag, CasePolicy, InputMode, LanguageTag};
 
     #[test]
     fn zwj_emoji_and_regional_indicators_never_split() {
@@ -151,5 +153,11 @@ mod tests {
         assert!(wrapped.len() >= 2);
         let ops = diff_grapheme_texts("cafe\u{0301} au lait", "caf\u{00E9} black");
         assert!(!ops.is_empty());
+
+        assert_eq!(UnicodeCaseEngine::to_uppercase_locale("straße", LanguageTag::German), "STRASSE");
+        assert_eq!(
+            UnicodeCaseEngine::adapt_candidate_casing("Val", "validate", CasePolicy::SmartCase, LanguageTag::English),
+            "Validate"
+        );
     }
 }
