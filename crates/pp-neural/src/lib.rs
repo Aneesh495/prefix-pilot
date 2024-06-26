@@ -6,6 +6,7 @@ pub mod char_cnn_lm;
 pub mod checkpoint_diff;
 pub mod contrastive_ranker;
 pub mod decoder;
+pub mod distill_trainer;
 pub mod gru_lm;
 pub mod kv_cache;
 pub mod kv_compactor;
@@ -14,10 +15,12 @@ pub mod online_adapter;
 pub mod quantize;
 pub mod repair_lm;
 pub mod reranker;
+pub mod rope_cache;
 pub mod simd_ops;
 pub mod speculative_decode;
 pub mod subword_lm_eval;
 pub mod tensor;
+pub mod token_lattice;
 pub mod tokenizer;
 pub mod trainer;
 pub mod transformer;
@@ -35,6 +38,10 @@ pub use char_cnn_lm::{
 pub use checkpoint_diff::{diff_transformer_checkpoints, CheckpointDiffSummary};
 pub use contrastive_ranker::{CrossContextScorer, CrossContextSnapshot};
 pub use decoder::{decode_continuations, DecodeTelemetry, DecodedContinuation};
+pub use distill_trainer::{
+    distill_transformer_to_char_conv, distill_transformer_to_gru, kl_ce_blended_logit_grad,
+    DistillConfig, DistillReport, DistillStepMetric,
+};
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
 pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
@@ -49,10 +56,15 @@ pub use reranker::{
     build_feature_matrix, extract_candidate_features, ListwiseReranker, ListwiseRerankerSnapshot,
     RERANKER_FEATURE_DIM,
 };
+pub use rope_cache::{
+    HeadContiguousKvLayer, RelativePositionBuckets, RopeLookupTable, RopeScalingPolicy,
+    RopeTableConfig,
+};
 pub use simd_ops::{dot_unrolled_8, matmul_tiled};
 pub use speculative_decode::{SpeculativeDecoder, SpeculativeVerifyResult};
 pub use subword_lm_eval::{evaluate_fluency_perplexity, PerplexityReport, SlicePerplexity};
 pub use tensor::{softmax_inplace, Matrix, ParamState};
+pub use token_lattice::{LatticeArc, LatticePath, SubwordLattice, SuffixConstraintMask};
 pub use tokenizer::{HybridTokenizer, MERGE_BASE_OFFSET as BPE_MERGE_BASE};
 pub use trainer::{
     build_reranker_examples_from_docs, load_trained_bundle, save_trained_bundle, train_fluency_seed,
@@ -373,5 +385,76 @@ mod tests {
         )
         .unwrap();
         assert!(spec.acceptance_rate >= 0.0 && spec.acceptance_rate <= 1.0);
+
+        let rope = RopeLookupTable::build(RopeTableConfig {
+            head_dim: 8,
+            max_seq_len: 32,
+            base_theta: 10_000.0,
+            scaling: RopeScalingPolicy::NtkAware { alpha: 2.0 },
+        })
+        .unwrap();
+        let orig = vec![1.0_f32, -0.5, 0.25, 0.75, -1.2, 0.4, 0.9, -0.3];
+        let mut rotated = orig.clone();
+        rope.rotate_interleaved_head(&mut rotated, 5).unwrap();
+        let n_orig: f32 = orig.iter().map(|x| x * x).sum();
+        let n_rot: f32 = rotated.iter().map(|x| x * x).sum();
+        assert!((n_orig - n_rot).abs() < 1e-4);
+        rope.rotate_interleaved_head_backward(&mut rotated, 5).unwrap();
+        for (a, b) in orig.iter().zip(rotated.iter()) {
+            assert!((a - b).abs() < 1e-4);
+        }
+
+        let mut kv_hc = HeadContiguousKvLayer::new(2, 4, 16);
+        kv_hc.push_token(&orig, &orig).unwrap();
+        let mut out_att = vec![0.0_f32; 8];
+        kv_hc.attend_last_query(&orig, &mut out_att).unwrap();
+        assert!((out_att[0] - orig[0]).abs() < 1e-4);
+
+        let lat = SubwordLattice::build(&bpe_tok, "validate");
+        let paths = lat.n_best_paths(3).unwrap();
+        assert!(!paths.is_empty());
+        assert_eq!(paths[0].pieces.concat(), "validate");
+        let marginals = lat.arc_marginal_posteriors();
+        assert!(!marginals.is_empty());
+        let mask = SuffixConstraintMask::from_prefix_and_lexicon(
+            &bpe_tok,
+            "val",
+            "",
+            &["validate".into(), "validation".into()],
+        );
+        assert!(mask.valid_count > 0);
+
+        let t_logits = vec![1.2_f32, -0.4, 0.7, 0.1];
+        let s_logits = vec![0.5_f32, 0.2, -0.3, 0.8];
+        let (_, _, analytical_g) = kl_ce_blended_logit_grad(&t_logits, &s_logits, 0, 2.0, 0.7);
+        let eps_kl = 1e-3_f32;
+        let mut sp = s_logits.clone();
+        sp[0] += eps_kl;
+        let (kl_p, ce_p, _) = kl_ce_blended_logit_grad(&t_logits, &sp, 0, 2.0, 0.7);
+        let mut sm = s_logits.clone();
+        sm[0] -= eps_kl;
+        let (kl_m, ce_m, _) = kl_ce_blended_logit_grad(&t_logits, &sm, 0, 2.0, 0.7);
+        let fd_kl = ((0.7 * kl_p + 0.3 * ce_p) - (0.7 * kl_m + 0.3 * ce_m)) / (2.0 * eps_kl as f64);
+        assert!((analytical_g[0] as f64 - fd_kl).abs() < 1e-3);
+
+        let docs = vec![
+            ("validate configuration before saving", InputMode::Technical, LanguageTag::English),
+            ("validate schema before commit", InputMode::Technical, LanguageTag::English),
+        ];
+        let g_cfg = GruConfig {
+            vocab_size: bpe_tok.vocab_size,
+            d_hidden: 12,
+            grad_clip_norm: 1.0,
+            learning_rate: 2e-2,
+            weight_decay: 0.0,
+        };
+        let d_cfg = DistillConfig {
+            steps: 12,
+            eval_every: 6,
+            ..Default::default()
+        };
+        let (_stud, drep) = distill_transformer_to_gru(&model, &bpe_tok, &g_cfg, &d_cfg, &docs, &docs, 11).unwrap();
+        assert!(drep.compression_ratio >= 1.0 || drep.student_param_count > 0);
+        assert!(!drep.telemetry.is_empty());
     }
 }
