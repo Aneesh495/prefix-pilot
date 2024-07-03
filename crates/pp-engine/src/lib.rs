@@ -1,5 +1,6 @@
 pub mod cancel;
 pub mod code_context;
+pub mod completion_ranker_ext;
 pub mod context_filter;
 pub mod form_context;
 pub mod fuzzy_fusion;
@@ -10,15 +11,18 @@ pub mod multi_token;
 pub mod multilingual_policy;
 pub mod pipeline;
 pub mod postprocess;
+pub mod predictive_prefetch;
 pub mod recovery;
 pub mod replay;
 pub mod session_analytics;
 pub mod simulator;
 pub mod snippet_engine;
 pub mod triggers;
+pub mod undo_tree;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
 pub use code_context::{analyze_code_cursor, CodeCursorAnalysis, CodeLexicalZone};
+pub use completion_ranker_ext::{CompletionRankerExt, RankingAuditRow};
 pub use context_filter::CandidateContextFilter;
 pub use form_context::{match_form_slot, FormSlotMatch};
 pub use fuzzy_fusion::AuxiliarySignalFusion;
@@ -32,12 +36,14 @@ pub use postprocess::{
     apply_case_policy, apply_suffix_agreement, calibrate_confidences, deduplicate_candidates,
     slice_partial_tokens,
 };
+pub use predictive_prefetch::{PredictivePrefetcher, PrefetchEntry, PrefetchStats};
 pub use recovery::{RecoveryLoadSummary, SessionCheckpoint, SessionRecoveryStore};
 pub use replay::{ReplayVerificationOutcome, TraceReplayer};
 pub use session_analytics::{summarize_trace_analytics, ModeAnalytics, SessionAnalyticsReport};
 pub use simulator::{simulate_document_entry, SimulationSummary};
 pub use snippet_engine::{SnippetCatalog, SnippetTemplate};
 pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
+pub use undo_tree::{BranchDiffSummary, UndoActionKind, UndoNode, UndoTree};
 
 #[cfg(test)]
 mod tests {
@@ -229,5 +235,15 @@ mod tests {
         ws.open_tab("tab_code", FieldContext { mode: InputMode::Code, origin_scope: "code.rs".into(), ..Default::default() }, TraceSourceKind::LiveBrowserUi).unwrap();
         assert_eq!(ws.list_tabs().len(), 2);
         ws.switch_tab("tab_main").unwrap();
+
+        let mut ut = UndoTree::new("con", 3, 1, 100);
+        let n1 = ut.push_state("config", 6, 2, 110, UndoActionKind::AcceptCompletion, "accept:config", 3);
+        let _ = ut.step_undo();
+        let n2 = ut.push_state("confirm", 7, 3, 120, UndoActionKind::AcceptCompletion, "accept:confirm", 4);
+        assert_eq!(ut.fork_nodes().len(), 1);
+        assert_eq!(ut.active_branch_credited_savings(), 4);
+        let diff = ut.diff_nodes(n1, n2).unwrap();
+        assert_eq!(diff.common_ancestor, 0);
+        assert!(ut.export_mermaid().contains("flowchart LR"));
     }
 }

@@ -1,15 +1,18 @@
 use crate::cancel::CancellationRegistry;
+use crate::completion_ranker_ext::{CompletionRankerExt, RankingAuditRow};
 use crate::postprocess::{
     apply_case_policy, apply_suffix_agreement, calibrate_confidences, deduplicate_candidates,
     slice_partial_tokens,
 };
+use crate::predictive_prefetch::PredictivePrefetcher;
+use crate::undo_tree::{UndoActionKind, UndoTree};
 use pp_neural::{
     build_feature_matrix, decode_continuations, FluencyTransformer, HybridTokenizer,
     IncrementalKvCache, ListwiseReranker, RERANKER_FEATURE_DIM,
 };
 use pp_trie::{
     BoundedPredictionCache, CacheKey, CompactRadixTrie, FrequencyBaseline, FuzzyErrorModel,
-    NgramBaseline,
+    LexiconMembershipFilter, NgramBaseline,
 };
 use pp_types::{
     AttributionRecord, Candidate, CandidateKind, CandidateSource, CasePolicy, EngineConfig,
@@ -18,7 +21,10 @@ use pp_types::{
     TraceSession, TraceSourceKind, WaitBudgetStatus, TRACE_SCHEMA_VERSION,
 };
 use pp_unicode::{analyze_cursor_context, ImeSession, IncrementalBuffer};
-use pp_vault::{PersonalVault, PrivacyGuard, PurgeReport, SafeCorpusRetriever};
+use pp_vault::{
+    PersonalVault, PrivacyAuditAction, PrivacyAuditLedger, PrivacyGuard, PurgeReport,
+    SafeCorpusRetriever,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -79,6 +85,12 @@ pub struct PrefixPilotEngine {
     pub pred_cache: BoundedPredictionCache,
     pub cancel_registry: CancellationRegistry,
     pub telemetry: EngineTelemetry,
+    pub undo_tree: UndoTree,
+    pub prefetcher: PredictivePrefetcher,
+    pub audit_ledger: PrivacyAuditLedger,
+    pub ranker_ext: CompletionRankerExt,
+    pub lexicon_bloom: LexiconMembershipFilter,
+    pub last_ranking_audits: Vec<RankingAuditRow>,
     /// Active uncancelled batches keyed by `batch_id`, cleared on edit/jump/reject.
     active_batches: HashMap<String, PredictionBatch>,
     /// Recorded trace events for live sessions.
@@ -139,6 +151,12 @@ impl PrefixPilotEngine {
             pred_cache,
             cancel_registry: CancellationRegistry::new(),
             telemetry: EngineTelemetry::default(),
+            undo_tree: UndoTree::new("", 0, 1, 1_700_000_000_000),
+            prefetcher: PredictivePrefetcher::default(),
+            audit_ledger: PrivacyAuditLedger::default(),
+            ranker_ext: CompletionRankerExt::default(),
+            lexicon_bloom: LexiconMembershipFilter::with_capacity(2048, 12),
+            last_ranking_audits: Vec::new(),
             active_batches: HashMap::new(),
             recorded_events: Vec::new(),
             manual_graphemes_typed: 0,
@@ -198,9 +216,23 @@ impl PrefixPilotEngine {
     }
 
     pub fn apply_insert(&mut self, text: &str) -> Result<()> {
+        let prev_left = self.buffer.left_context_window(64);
         self.buffer.insert(text)?;
+        let cur_left = self.buffer.left_context_window(64);
+        let _ = self
+            .prefetcher
+            .observe_step(&prev_left, &cur_left, self.context.mode, self.context.language);
         self.manual_graphemes_typed += text.graphemes(true).count();
         self.learn_completed_word_on_boundary(text);
+        self.undo_tree.push_state(
+            self.buffer.text(),
+            self.buffer.cursor_grapheme(),
+            self.buffer.version_id(),
+            self.now_ts_ms,
+            UndoActionKind::ManualInsert,
+            format!("+{}", text.chars().take(12).collect::<String>()),
+            0,
+        );
         self.record_event(TraceEventPayload::Insert {
             text: text.to_string(),
         });
@@ -210,6 +242,15 @@ impl PrefixPilotEngine {
 
     pub fn apply_delete(&mut self, left_graphemes: usize, right_graphemes: usize) -> Result<()> {
         self.buffer.delete(left_graphemes, right_graphemes)?;
+        self.undo_tree.push_state(
+            self.buffer.text(),
+            self.buffer.cursor_grapheme(),
+            self.buffer.version_id(),
+            self.now_ts_ms,
+            UndoActionKind::ManualDelete,
+            format!("-{}L/-{}R", left_graphemes, right_graphemes),
+            0,
+        );
         self.record_event(TraceEventPayload::Delete {
             left_graphemes,
             right_graphemes,
@@ -232,6 +273,7 @@ impl PrefixPilotEngine {
 
     pub fn cursor_jump(&mut self, target_grapheme: usize) -> Result<()> {
         self.buffer.cursor_jump(target_grapheme)?;
+        self.prefetcher.invalidate_on_cursor_jump();
         self.record_event(TraceEventPayload::CursorJump { target_grapheme });
         self.invalidate_pending_batches("cursor_jumped");
         Ok(())
@@ -290,6 +332,30 @@ impl PrefixPilotEngine {
         self.context.private_mode = private_mode;
         self.context.is_password = is_password;
         self.context.is_hidden = is_hidden;
+        let ts_sec = self.now_ts_ms / 1000;
+        if private_mode {
+            self.audit_ledger.record(
+                ts_sec,
+                PrivacyAuditAction::PrivacyEnabled {
+                    origin_scope: self.context.origin_scope.clone(),
+                },
+            );
+        } else {
+            self.audit_ledger.record(
+                ts_sec,
+                PrivacyAuditAction::PrivacyDisabled {
+                    origin_scope: self.context.origin_scope.clone(),
+                },
+            );
+        }
+        if is_password || is_hidden {
+            self.audit_ledger.record(
+                ts_sec,
+                PrivacyAuditAction::HiddenFieldBlocked {
+                    field_id: self.context.field_id.clone(),
+                },
+            );
+        }
         self.record_event(TraceEventPayload::PrivacyToggle {
             private_mode,
             is_password,
@@ -312,6 +378,15 @@ impl PrefixPilotEngine {
         purge_all: bool,
     ) -> PurgeReport {
         let report = self.vault.purge(origin_scope, term, purge_all);
+        let ts_sec = self.now_ts_ms / 1000;
+        self.audit_ledger.record(
+            ts_sec,
+            PrivacyAuditAction::SelectivePurge {
+                origin_scope: origin_scope.map(str::to_string),
+                term: term.map(str::to_string),
+                removed: report.entries_removed,
+            },
+        );
         if purge_all {
             self.pred_cache.clear();
         } else if let Some(s) = origin_scope {
@@ -330,6 +405,13 @@ impl PrefixPilotEngine {
 
     pub fn age_vault(&mut self, hours_elapsed: f64) -> usize {
         let pruned = self.vault.age_entries(hours_elapsed);
+        self.audit_ledger.record(
+            self.now_ts_ms / 1000,
+            PrivacyAuditAction::VaultAged {
+                hours: hours_elapsed.round().max(0.0) as u64,
+                pruned,
+            },
+        );
         self.pred_cache.clear();
         self.record_event(TraceEventPayload::VaultAge { hours_elapsed });
         pruned
@@ -358,6 +440,7 @@ impl PrefixPilotEngine {
                 let ts_sec = self.now_ts_ms / 1000;
                 let _ = self.vault.learn_term(&self.context, clean, prev, ts_sec, 1.0);
                 self.trie.insert(clean, 1, ts_sec, self.context.mode, self.context.language);
+                self.lexicon_bloom.insert(&clean.to_lowercase());
             }
         }
     }
@@ -856,6 +939,19 @@ impl PrefixPilotEngine {
             calibrate_confidences(&mut deduped);
         }
 
+        let (ranked_final, audits) = self.ranker_ext.rerank_with_diversity_and_case(
+            deduped,
+            &cur_ctx.left_prefix,
+            &left_ctx,
+            policy.case_policy,
+            self.context.mode,
+            cur_ctx.inferred_language,
+            None,
+            None,
+        );
+        self.last_ranking_audits = audits;
+        let deduped = ranked_final;
+
         if token.is_cancelled() {
             self.telemetry.cancelled_predictions += 1;
             return Ok(PredictionBatch::suppressed(
@@ -892,6 +988,16 @@ impl PrefixPilotEngine {
         };
 
         self.pred_cache.insert(cache_key, batch.clone());
+        let _ = self.prefetcher.warm_from_batch(
+            &left_ctx,
+            &cur_ctx.right_suffix,
+            &self.context,
+            policy.case_policy,
+            &self.trie,
+            &batch,
+            &mut self.pred_cache,
+            self.now_ts_ms,
+        );
         self.register_shown_batch(&batch);
         Ok(batch)
     }
@@ -996,7 +1102,23 @@ impl PrefixPilotEngine {
             let _ = self
                 .vault
                 .learn_term(&self.context, &cand.display_text, None, ts_sec, 1.5);
+            self.lexicon_bloom.insert(&cand.display_text.to_lowercase());
         }
+
+        let ukind = if cand.kind.is_repair() {
+            UndoActionKind::AcceptRepair
+        } else {
+            UndoActionKind::AcceptCompletion
+        };
+        self.undo_tree.push_state(
+            self.buffer.text(),
+            self.buffer.cursor_grapheme(),
+            self.buffer.version_id(),
+            self.now_ts_ms,
+            ukind,
+            format!("accept:{}", cand.display_text.chars().take(16).collect::<String>()),
+            saved_g,
+        );
 
         self.active_batches.clear();
         let seq = self.next_seq;
@@ -1032,6 +1154,7 @@ impl PrefixPilotEngine {
         let Some(delta) = self.buffer.undo() else {
             return Ok(false);
         };
+        let _ = self.undo_tree.step_undo();
         if delta.was_completion_accept {
             if let Some(bid) = &delta.batch_id {
                 if let Some(att) = self
@@ -1055,6 +1178,7 @@ impl PrefixPilotEngine {
         let Some(_delta) = self.buffer.redo() else {
             return Ok(false);
         };
+        let _ = self.undo_tree.step_redo(None);
         self.record_event(TraceEventPayload::Redo);
         self.invalidate_pending_batches("redo");
         Ok(true)
