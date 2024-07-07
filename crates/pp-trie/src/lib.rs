@@ -14,6 +14,7 @@ pub mod radix_trie;
 pub mod spell_rules;
 pub mod suffix_array;
 pub mod symbol_trie;
+pub mod trie_compactor;
 
 pub use bloom_filter::LexiconMembershipFilter;
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
@@ -31,6 +32,7 @@ pub use radix_trie::{CompactRadixTrie, TrieEntry, TrieMatch};
 pub use spell_rules::{SpellRuleEngine, SpellRuleMatch};
 pub use suffix_array::{SubstringMatch, SuffixArrayCorpus};
 pub use symbol_trie::{CodeSymbolIndex, SymbolEntry, SymbolMatch};
+pub use trie_compactor::{CompactionPolicy, TrieCompactionReport, TrieCompactor, TrieDeltaPatch};
 
 #[cfg(test)]
 mod tests {
@@ -133,5 +135,20 @@ mod tests {
         assert!(bloom.probably_contains("incremental"));
         assert!(bloom.probably_contains("telemetry"));
         assert!(!bloom.probably_contains("zzzz_not_inserted_xyz"));
+
+        let mut big = CompactRadixTrie::new(3600.0);
+        big.insert("persistent", 50, 35_000, InputMode::Technical, LanguageTag::English);
+        big.insert("ephemeral_old", 1, 1, InputMode::Prose, LanguageTag::English);
+        let pol = CompactionPolicy {
+            max_retained_entries: 16,
+            min_decayed_weight: 0.2,
+            half_life_sec: 3600.0,
+            preserve_top_per_mode: 0,
+        };
+        let (compacted, rep) = TrieCompactor::compact(&big, &pol, 36_000);
+        assert_eq!(rep.entries_after, 1);
+        assert!(TrieCompactor::estimate_heap_bytes(&compacted) > 0);
+        let patch = TrieCompactor::diff_snapshots(&big, &compacted);
+        assert_eq!(patch.removed_surfaces, vec!["ephemeral_old".to_string()]);
     }
 }
