@@ -1,6 +1,7 @@
 pub mod bidi;
 pub mod buffer;
 pub mod case_folding;
+pub mod context_window_ring;
 pub mod diff_patch;
 pub mod grapheme;
 pub mod grapheme_edit_ops;
@@ -22,6 +23,7 @@ pub use bidi::{
 };
 pub use buffer::{EditDelta, IncrementalBuffer};
 pub use case_folding::{ObservedCaseShape, UnicodeCaseEngine};
+pub use context_window_ring::GraphemeRingBuffer;
 pub use diff_patch::{diff_grapheme_texts, diff_to_trace_payloads, DiffOpKind, GraphemeDiffOp};
 pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
@@ -159,5 +161,12 @@ mod tests {
             UnicodeCaseEngine::adapt_candidate_casing("Val", "validate", CasePolicy::SmartCase, LanguageTag::English),
             "Validate"
         );
+
+        let mut ring = GraphemeRingBuffer::with_capacity(16);
+        ring.load_around_cursor("cafe\u{0301} world", 6);
+        ring.push_insert_at_cursor("_");
+        assert!(ring.left_window(8).ends_with("cafe\u{0301}_"));
+        assert!(ring.shift_cursor(2));
+        assert!(ring.shift_cursor(-2));
     }
 }
