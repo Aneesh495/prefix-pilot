@@ -2,24 +2,28 @@ pub mod audit_log;
 pub mod corpus;
 pub mod corpus_dedup;
 pub mod corpus_sharding;
+pub mod domain_lexicons;
 pub mod encrypted_export;
 pub mod privacy;
 pub mod profile;
 pub mod retention_policy;
 pub mod scrubber;
 pub mod vault;
+pub mod vault_compactor;
 pub mod wal;
 
 pub use audit_log::{PrivacyAuditAction, PrivacyAuditEntry, PrivacyAuditLedger};
 pub use corpus::{CorpusDocument, CorpusRetrievalHit, SafeCorpusRetriever};
 pub use corpus_dedup::NearDuplicateFilter;
 pub use corpus_sharding::{ShardedCorpusReader, ShardedIngestStats};
+pub use domain_lexicons::{DomainLexiconCatalog, DomainLexiconItem};
 pub use encrypted_export::{EncryptedVaultEnvelope, VaultExportCodec, VAULT_EXPORT_SCHEMA};
 pub use privacy::PrivacyGuard;
 pub use profile::PersonalizationProfile;
 pub use retention_policy::{DeletionCertificate, RetentionAuditor};
 pub use scrubber::{CorpusScrubber, ScrubFinding, ScrubOutcome};
 pub use vault::{PersonalVault, PurgeReport, VaultEntry, VaultHit, VAULT_SCHEMA_VERSION};
+pub use vault_compactor::{VaultCompactionPolicy, VaultCompactionReport, VaultCompactor};
 pub use wal::{VaultWal, WalOp, WalRecord, WalRecoveryReport};
 
 #[cfg(test)]
@@ -187,6 +191,36 @@ mod tests {
         ledger.record(105, PrivacyAuditAction::SelectivePurge { origin_scope: Some("notes".into()), term: None, removed: 2 });
         assert_eq!(ledger.len(), 2);
         assert!(ledger.verify_chain().is_ok());
+
+        let tech_hits = DomainLexiconCatalog::prefix_lookup("incr", InputMode::Technical);
+        assert_eq!(tech_hits[0].term, "incremental");
+        assert!(DomainLexiconCatalog::count_for_mode(InputMode::Multilingual) >= 15);
+
+        let comp_wal_path = dir.join("comp_vault.wal");
+        let snap_path = dir.join("compacted_vault.json");
+        let backup_path = dir.join("backup_vault.seal.json");
+        let mut comp_wal = VaultWal::open(&comp_wal_path).unwrap();
+        comp_wal.append(WalOp::Learn {
+            ctx: FieldContext::default(),
+            term: "checkpoint".into(),
+            prev_token: None,
+            ts_sec: 1010,
+            weight_delta: 2.0,
+        }).unwrap();
+        let (comp_v, comp_rep) = VaultCompactor::compact_wal_and_rotate(
+            &comp_wal_path,
+            &snap_path,
+            Some(&backup_path),
+            Some("seal_pass_42"),
+            PrivacyPolicy::default(),
+            &VaultCompactionPolicy {
+                create_encrypted_backup: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(comp_v.contains_term_anywhere("checkpoint"));
+        assert!(comp_rep.encrypted_backup_bytes > 50);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
