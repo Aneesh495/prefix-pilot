@@ -4,6 +4,7 @@ pub mod desktop_client;
 pub mod http;
 pub mod macos_ax_bridge;
 pub mod metrics_endpoint;
+pub mod sse;
 pub mod workspace_routes;
 
 pub use desktop_bridge::{
@@ -79,5 +80,24 @@ mod tests {
             DesktopResponse::Prediction { batch } => assert!(batch.candidates.is_empty()),
             _ => panic!("expected suppressed prediction"),
         }
+
+        let mut st = crate::http::ServerState {
+            engine: pp_engine::PrefixPilotEngine::new(
+                EngineConfig::default(),
+                pp_types::FieldContext::default(),
+                "sse_route_test",
+                pp_types::TraceSourceKind::LiveBrowserUi,
+            )
+            .unwrap(),
+            cfg: EngineConfig::default(),
+            corpus: pp_evidence::build_frozen_corpus_manifest(),
+            bundle: None,
+            last_batch: None,
+        };
+        assert!(sse::dispatch_extended_route("GET", "/api/undo-tree", "", &mut st).is_some());
+        assert!(sse::dispatch_extended_route("GET", "/api/audit-ledger", "", &mut st).is_some());
+        assert!(sse::dispatch_extended_route("GET", "/api/events", "", &mut st).is_some());
+        let frame = sse::TelemetryStreamFrame::from_state(&st);
+        assert!(frame.to_sse_wire_format().contains("event: telemetry_tick"));
     }
 }

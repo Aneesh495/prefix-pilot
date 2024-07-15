@@ -230,6 +230,22 @@ enum Commands {
         #[arg(long)]
         new_file: PathBuf,
     },
+    /// Runs speculative KV decode verification, Bloom FPR, calibration, and distillation benchmarks.
+    SpeculativeBench {
+        #[arg(long, default_value_t = 16)]
+        steps: usize,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Trains a compact GRU student from FluencyTransformer via blended KL+CE distillation.
+    Distill {
+        #[arg(long, default_value_t = 24)]
+        steps: usize,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Demonstrates branching undo-tree alternate path recovery and hash-chained privacy ledger.
+    UndoTreeDemo,
 }
 
 #[derive(Subcommand)]
@@ -799,6 +815,15 @@ fn run() -> Result<()> {
         }
         Commands::DiffDocs { old_file, new_file } => {
             commands::replay_cmd::execute_diff_docs(&old_file, &new_file)?;
+        }
+        Commands::SpeculativeBench { steps, out } => {
+            commands::advanced_cmd::run_speculative_bench(&cfg, steps, out.as_deref())?;
+        }
+        Commands::Distill { steps, out } => {
+            commands::advanced_cmd::run_distill_cmd(&cfg, steps, out.as_deref())?;
+        }
+        Commands::UndoTreeDemo => {
+            commands::advanced_cmd::run_undo_tree_and_ledger_demo(&cfg)?;
         }
     }
     Ok(())

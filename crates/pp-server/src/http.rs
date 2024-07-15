@@ -389,9 +389,25 @@ fn handle_api(
             json_ok(&payload)
         }
         _ => {
-            if let Some(resp) = crate::batch_api::handle_batch_endpoint(path, &body_str, &mut st) {
+            let m_str = match method {
+                Method::Get => "GET",
+                Method::Post => "POST",
+                Method::Put => "PUT",
+                _ => "OTHER",
+            };
+            if let Some((status, ct, body_out)) =
+                crate::sse::dispatch_extended_route(m_str, path, &body_str, &mut st)
+            {
+                let mut r = Response::from_data(body_out.into_bytes()).with_status_code(StatusCode(status));
+                r.add_header(Header::from_bytes("Content-Type", ct.as_str()).unwrap());
+                r
+            } else if let Some(resp) =
+                crate::batch_api::handle_batch_endpoint(path, &body_str, &mut st)
+            {
                 resp
-            } else if let Some(resp) = crate::workspace_routes::handle_workspace_extension_route(path, &mut st) {
+            } else if let Some(resp) =
+                crate::workspace_routes::handle_workspace_extension_route(path, &mut st)
+            {
                 resp
             } else {
                 json_err(404, "unknown api endpoint")
