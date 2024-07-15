@@ -74,6 +74,10 @@ impl PrivacyAuditLedger {
         Ok(())
     }
 
+    pub fn entries(&self) -> &[PrivacyAuditEntry] {
+        &self.entries
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

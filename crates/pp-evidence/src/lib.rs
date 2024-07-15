@@ -1,4 +1,5 @@
 pub mod architecture_ablation;
+pub mod benchmark_suite_ext;
 pub mod benchmarks;
 pub mod corpora;
 pub mod corpus_multilingual_extra;
@@ -14,6 +15,9 @@ pub mod workload_suites;
 
 pub use architecture_ablation::{
     run_architecture_ablation, ArchitectureAblationReport, ArchitectureComparisonRow,
+};
+pub use benchmark_suite_ext::{
+    run_extended_benchmarks, BloomAuditSummary, ExtendedSuiteReport, SpeculativeSampleMetric,
 };
 pub use benchmarks::{
     load_or_train_bundle, run_g02_training_and_eval, run_g03_latency_bench,
@@ -131,6 +135,10 @@ mod tests {
 
         let motor = audit_trace_motor_savings(&demo.trace);
         assert!(motor.net_positive_effort);
+
+        let ext = run_extended_benchmarks(&cfg, &corpus, 10).unwrap();
+        assert!(ext.undo_tree_branch_credit_ok);
+        assert!(ext.seeded_lexicon_count >= 50);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
