@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
 import { AttentionProbeView } from "./components/AttentionProbeView";
+import { CalibrationReliabilityChart } from "./components/CalibrationReliabilityChart";
 import { CandidateInspector } from "./components/CandidateInspector";
 import { CodeModePreview } from "./components/CodeModePreview";
 import { CorpusExplorer } from "./components/CorpusExplorer";
@@ -23,9 +24,13 @@ import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
 import { ModelAblationView } from "./components/ModelAblationView";
 import { MotorSavingsPanel } from "./components/MotorSavingsPanel";
+import { PrivacyLedgerView } from "./components/PrivacyLedgerView";
 import { ReplayPanel } from "./components/ReplayPanel";
+import { SpeculativeBenchView } from "./components/SpeculativeBenchView";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { TraceTimeline } from "./components/TraceTimeline";
+import { UndoTreePanel } from "./components/UndoTreePanel";
+import { VaultExportPanel } from "./components/VaultExportPanel";
 import { VaultPanel } from "./components/VaultPanel";
 import { useMonotonicRequestEpoch } from "./hooks/useMonotonicRequestEpoch";
 import type {
@@ -322,10 +327,12 @@ export const App: React.FC = () => {
         <div className="pp-grid">
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <TraceTimeline snapshot={snapshot} />
+            <UndoTreePanel onSnapshotRestored={(snap) => setSnapshot(snap)} />
             <MotorSavingsPanel />
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <CandidateInspector candidates={snapshot.prediction?.candidates ?? []} />
+            <SpeculativeBenchView />
             <AttentionProbeView />
           </div>
         </div>
@@ -352,13 +359,20 @@ export const App: React.FC = () => {
       {tab === "corpus_ablation" && (
         <div className="pp-grid">
           <CorpusExplorer />
-          <ModelAblationView />
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <ModelAblationView />
+            <CalibrationReliabilityChart />
+          </div>
         </div>
       )}
 
       {tab === "diagnostics" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           <AcceptanceDashboard />
+          <div className="pp-grid">
+            <PrivacyLedgerView />
+            <VaultExportPanel />
+          </div>
           <DesktopBridgePanel />
         </div>
       )}

@@ -150,3 +150,100 @@ export interface ReplayVerificationOutcome {
   valid: boolean;
   failure_reasons: string[];
 }
+
+export interface UndoNodeDto {
+  node_id: number;
+  parent_id: number | null;
+  children: number[];
+  sequence_no: number;
+  timestamp_ms: number;
+  text: string;
+  cursor_grapheme: number;
+  version_id: number;
+  action: string;
+  label: string;
+  credited_savings: number;
+}
+
+export interface UndoTreeDto {
+  current_node_id: number;
+  active_branch_credited_savings: number;
+  fork_node_ids: number[];
+  mermaid: string;
+  nodes: UndoNodeDto[];
+}
+
+export interface AuditLedgerEntryDto {
+  seq: number;
+  ts_sec: number;
+  action: Record<string, unknown>;
+  prev_hash: string;
+  entry_hash: string;
+}
+
+export interface AuditLedgerResponseDto {
+  entry_count: number;
+  chain_verified: boolean;
+  entries: AuditLedgerEntryDto[];
+}
+
+export interface PrefetchEntryDto {
+  predicted_next_char: string;
+  extended_prefix: string;
+  cache_key_hash: string;
+  source_confidence: number;
+  timestamp_ms: number;
+}
+
+export interface RankingAuditRowDto {
+  candidate_id: string;
+  original_display: string;
+  adapted_display: string;
+  bloom_lexicon_member: boolean;
+  speculative_accepted_tokens: number;
+  mmr_diversity_penalty: number;
+  regret_risk_penalty: number;
+  final_rank_score: number;
+}
+
+export interface PrefetchStatsResponseDto {
+  stats: {
+    plans_generated: number;
+    cache_slots_warmed: number;
+    prefetch_hits: number;
+    prefetch_misses: number;
+    invalidated_on_jump: number;
+  };
+  hit_rate: number;
+  recent_slots: PrefetchEntryDto[];
+  bloom_bytes: number;
+  bloom_estimated_fpr: number;
+  last_ranking_audits: RankingAuditRowDto[];
+}
+
+export interface ReliabilityBinDto {
+  bin_index: number;
+  lower: number;
+  upper: number;
+  count: number;
+  mean_confidence: number;
+  empirical_accuracy: number;
+}
+
+export interface CalibrationReportDto {
+  optimal_temperature: number;
+  raw_brier: number;
+  calibrated_brier: number;
+  raw_ece: number;
+  calibrated_ece: number;
+  bins: ReliabilityBinDto[];
+}
+
+export interface EncryptedVaultEnvelopeDto {
+  schema_version: string;
+  exported_at_sec: number;
+  salt_hex: string;
+  plaintext_sha256: string;
+  ciphertext_hex: string;
+  mac_sha256: string;
+}

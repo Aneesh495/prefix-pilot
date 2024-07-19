@@ -1,8 +1,13 @@
 import type {
+  AuditLedgerResponseDto,
+  CalibrationReportDto,
   EditorSnapshotDto,
+  EncryptedVaultEnvelopeDto,
   InputMode,
   LanguageTag,
+  PrefetchStatsResponseDto,
   ReplayVerificationOutcome,
+  UndoTreeDto,
   VaultEntry,
 } from "./types";
 
@@ -92,4 +97,37 @@ export async function runPortfolioDemo(): Promise<{
   credit_report: EditorSnapshotDto["credit_report"];
 }> {
   return jsonPost("/api/demo/run", {});
+}
+
+export async function fetchUndoTree(): Promise<UndoTreeDto> {
+  const res = await fetch("/api/undo-tree");
+  return res.json();
+}
+
+export async function checkoutUndoNode(nodeId: number): Promise<{
+  checked_out_node_id: number;
+  snapshot: EditorSnapshotDto;
+}> {
+  return jsonPost("/api/undo-tree/checkout", { node_id: nodeId });
+}
+
+export async function fetchAuditLedger(): Promise<AuditLedgerResponseDto> {
+  const res = await fetch("/api/audit-ledger");
+  return res.json();
+}
+
+export async function fetchPrefetchStats(): Promise<PrefetchStatsResponseDto> {
+  const res = await fetch("/api/prefetch/stats");
+  return res.json();
+}
+
+export async function fetchCalibrationReport(): Promise<CalibrationReportDto> {
+  const res = await fetch("/api/calibration/report");
+  return res.json();
+}
+
+export async function exportVaultEncrypted(
+  passphrase: string
+): Promise<EncryptedVaultEnvelopeDto> {
+  return jsonPost("/api/vault/export", { passphrase });
 }
