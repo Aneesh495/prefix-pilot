@@ -7,6 +7,7 @@ pub mod checkpoint_diff;
 pub mod contrastive_ranker;
 pub mod decoder;
 pub mod distill_trainer;
+pub mod gated_mlp_block;
 pub mod gru_lm;
 pub mod kv_cache;
 pub mod kv_compactor;
@@ -18,6 +19,7 @@ pub mod reranker;
 pub mod rope_cache;
 pub mod simd_ops;
 pub mod speculative_decode;
+pub mod speculative_tree_verify;
 pub mod subword_lm_eval;
 pub mod tensor;
 pub mod token_lattice;
@@ -42,6 +44,7 @@ pub use distill_trainer::{
     distill_transformer_to_char_conv, distill_transformer_to_gru, kl_ce_blended_logit_grad,
     DistillConfig, DistillReport, DistillStepMetric,
 };
+pub use gated_mlp_block::{silu, silu_grad, SwiGluCache, SwiGluFfn, SwiGluSnapshot};
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
 pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
@@ -62,6 +65,9 @@ pub use rope_cache::{
 };
 pub use simd_ops::{dot_unrolled_8, matmul_tiled};
 pub use speculative_decode::{SpeculativeDecoder, SpeculativeVerifyResult};
+pub use speculative_tree_verify::{
+    DraftBranchProposal, TreeSpeculativeVerifier, TreeVerifySummary, VerifiedBranchOutcome,
+};
 pub use subword_lm_eval::{evaluate_fluency_perplexity, PerplexityReport, SlicePerplexity};
 pub use tensor::{softmax_inplace, Matrix, ParamState};
 pub use token_lattice::{LatticeArc, LatticePath, SubwordLattice, SuffixConstraintMask};
@@ -456,5 +462,40 @@ mod tests {
         let (_stud, drep) = distill_transformer_to_gru(&model, &bpe_tok, &g_cfg, &d_cfg, &docs, &docs, 11).unwrap();
         assert!(drep.compression_ratio >= 1.0 || drep.student_param_count > 0);
         assert!(!drep.telemetry.is_empty());
+
+        let mut swi = SwiGluFfn::from_random_init(8, 16, 77);
+        let x_in = Matrix::rand_normal_scaled(2, 8, 0.4, &mut rand::SeedableRng::seed_from_u64(9));
+        let (out_s, cache_s) = swi.forward(&x_in).unwrap();
+        let d_out_s = Matrix::ones(2, 8);
+        swi.zero_grad();
+        let _d_x = swi.backward(&cache_s, &d_out_s).unwrap();
+        let swi_an = swi.w_gate.grad.data[0];
+        let eps_s = 1e-3_f32;
+        let mut swp = swi.clone();
+        swp.w_gate.val.data[0] += eps_s;
+        let (op, _) = swp.forward(&x_in).unwrap();
+        let lp_s: f32 = op.data.iter().sum();
+        let mut swm = swi.clone();
+        swm.w_gate.val.data[0] -= eps_s;
+        let (om, _) = swm.forward(&x_in).unwrap();
+        let lm_s: f32 = om.data.iter().sum();
+        let swi_fd = (lp_s - lm_s) / (2.0 * eps_s);
+        assert!((swi_an - swi_fd).abs() < 2e-3, "SwiGLU grad mismatch {} vs {}", swi_an, swi_fd);
+        assert_eq!(out_s.rows, 2);
+
+        let tree_sum = TreeSpeculativeVerifier::verify_branches(
+            &model,
+            &bpe_tok,
+            "val",
+            &[
+                DraftBranchProposal { branch_id: "b1".into(), draft_suffix: "idate config".into() },
+                DraftBranchProposal { branch_id: "b2".into(), draft_suffix: "idation".into() },
+            ],
+            InputMode::Technical,
+            LanguageTag::English,
+            64,
+        )
+        .unwrap();
+        assert_eq!(tree_sum.branches_evaluated, 2);
     }
 }
