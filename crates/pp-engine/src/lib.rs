@@ -2,6 +2,7 @@ pub mod cancel;
 pub mod code_context;
 pub mod completion_ranker_ext;
 pub mod context_filter;
+pub mod edit_macro_recorder;
 pub mod form_context;
 pub mod fuzzy_fusion;
 pub mod governor;
@@ -17,6 +18,7 @@ pub mod replay;
 pub mod session_analytics;
 pub mod simulator;
 pub mod snippet_engine;
+pub mod suggestion_explainer;
 pub mod triggers;
 pub mod undo_tree;
 
@@ -24,6 +26,7 @@ pub use cancel::{CancellationRegistry, CancellationToken};
 pub use code_context::{analyze_code_cursor, CodeCursorAnalysis, CodeLexicalZone};
 pub use completion_ranker_ext::{CompletionRankerExt, RankingAuditRow};
 pub use context_filter::CandidateContextFilter;
+pub use edit_macro_recorder::{EditMacro, EditMacroRecorder, MacroReplayStats, MacroStep};
 pub use form_context::{match_form_slot, FormSlotMatch};
 pub use fuzzy_fusion::AuxiliarySignalFusion;
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
@@ -42,6 +45,10 @@ pub use replay::{ReplayVerificationOutcome, TraceReplayer};
 pub use session_analytics::{summarize_trace_analytics, ModeAnalytics, SessionAnalyticsReport};
 pub use simulator::{simulate_document_entry, SimulationSummary};
 pub use snippet_engine::{SnippetCatalog, SnippetTemplate};
+pub use suggestion_explainer::{
+    BatchExplanationReport, CandidateExplanation, FeatureContribution, PairwiseMarginComparison,
+    SuggestionExplainer,
+};
 pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
 pub use undo_tree::{BranchDiffSummary, UndoActionKind, UndoNode, UndoTree};
 
@@ -245,5 +252,27 @@ mod tests {
         let diff = ut.diff_nodes(n1, n2).unwrap();
         assert_eq!(diff.common_ancestor, 0);
         assert!(ut.export_mermaid().contains("flowchart LR"));
+
+        let mut rec = EditMacroRecorder::start("macro_01");
+        rec.record_insert("user@example.com config");
+        rec.record_step(MacroStep::Delete { left_graphemes: 6, right_graphemes: 0 });
+        rec.record_insert("conf");
+        let mac = rec.finish("redact pii and type prefix");
+        assert_eq!(mac.scrubbed_secrets_count, 1);
+
+        let mut mac_eng = PrefixPilotEngine::new(
+            EngineConfig::default(),
+            FieldContext::default(),
+            "macro_replay",
+            TraceSourceKind::LiveCliOperator,
+        )
+        .unwrap();
+        mac_eng.trie.insert("configuration", 40, 1000, InputMode::Prose, LanguageTag::English);
+        let mstats = EditMacroRecorder::replay_on_engine(&mac, &mut mac_eng).unwrap();
+        assert!(mstats.steps_executed == 3);
+        mac_eng.trie.insert("confirm", 20, 1000, InputMode::Prose, LanguageTag::English);
+        let b_exp = mac_eng.predict().unwrap();
+        let exp = SuggestionExplainer::explain_batch(&b_exp);
+        assert!(!exp.candidate_explanations.is_empty());
     }
 }
