@@ -7,6 +7,7 @@ pub mod grapheme;
 pub mod grapheme_edit_ops;
 pub mod ime;
 pub mod ime_composer;
+pub mod layout_geometry_ext;
 pub mod line_wrap;
 pub mod norm;
 pub mod offsets;
@@ -32,6 +33,7 @@ pub use grapheme::{
 pub use grapheme_edit_ops::GraphemeEditOps;
 pub use ime::{ImePhase, ImeSession};
 pub use ime_composer::{ComposerSnapshot, ImeInputScheme, LocalImeComposer};
+pub use layout_geometry_ext::{KeyboardLayoutModel, PhysicalKeyGeometry};
 pub use line_wrap::{locate_visual_cursor, wrap_graphemes_to_width, VisualCursorPos, VisualLine};
 pub use norm::{
     fold_diacritics_and_case, normalize_str, normalize_with_cursor_projection, NormForm,
@@ -168,5 +170,11 @@ mod tests {
         assert!(ring.left_window(8).ends_with("cafe\u{0301}_"));
         assert!(ring.shift_cursor(2));
         assert!(ring.shift_cursor(-2));
+
+        let qwerty = KeyboardLayoutModel::build(pp_types::KeyboardLayout::Qwerty);
+        let dvorak = KeyboardLayoutModel::build(pp_types::KeyboardLayout::Dvorak);
+        assert!(qwerty.key_distance('a', 's') < qwerty.key_distance('a', 'p'));
+        assert!(dvorak.sequence_motor_cost_ms("theory") > 0.0);
+        assert!(!qwerty.nearest_neighbors('g', 4).is_empty());
     }
 }
