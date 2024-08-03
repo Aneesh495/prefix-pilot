@@ -4,6 +4,7 @@ pub mod contextual_bias;
 pub mod dawg;
 pub mod error_model;
 pub mod fuzzy_automaton;
+pub mod fuzzy_nfa;
 pub mod kneser_ney;
 pub mod morphology;
 pub mod ngram;
@@ -22,6 +23,7 @@ pub use contextual_bias::ContextualTopicBias;
 pub use dawg::{CompactDawg, DawgNode, DawgStats};
 pub use error_model::{FuzzyErrorModel, RepairCandidate};
 pub use fuzzy_automaton::{AutomatonHit, FuzzyTrieAutomaton};
+pub use fuzzy_nfa::BitVecLevenshteinAutomaton;
 pub use kneser_ney::ModifiedKneserNey;
 pub use morphology::{InflectionCandidate, MorphologyExpander};
 pub use ngram::{FrequencyBaseline, NgramBaseline};
@@ -150,5 +152,11 @@ mod tests {
         assert!(TrieCompactor::estimate_heap_bytes(&compacted) > 0);
         let patch = TrieCompactor::diff_snapshots(&big, &compacted);
         assert_eq!(patch.removed_surfaces, vec!["ephemeral_old".to_string()]);
+
+        let nfa = BitVecLevenshteinAutomaton::new("configuraton", 2);
+        assert_eq!(nfa.match_within_distance("configuration"), Some(1));
+        assert!(nfa.match_within_distance("verification").is_none());
+        let matches = nfa.filter_candidates(&[("configuration", 50), ("confirm", 20)], 2);
+        assert_eq!(matches[0].0, "configuration");
     }
 }

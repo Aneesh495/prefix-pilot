@@ -5,6 +5,7 @@ pub mod evidence;
 pub mod keyboard;
 pub mod metrics_types;
 pub mod mode;
+pub mod protocol_schema;
 pub mod schema_validator;
 pub mod trace;
 
@@ -24,6 +25,7 @@ pub use evidence::{
 pub use keyboard::{KeyPosition, KeyboardGeometry, KeyboardLayout};
 pub use metrics_types::{ndcg_at_k, HistogramBucket, LatencyDistribution};
 pub use mode::{BoundaryTag, CasePolicy, FieldContext, InputMode, LanguageTag};
+pub use protocol_schema::{EndpointContractSpec, ProtocolSchemaCatalog, API_PROTOCOL_VERSION};
 pub use schema_validator::{SchemaAuditResult, SchemaAuditor};
 pub use trace::{
     AttributionRecord, KeystrokeCreditReport, SimulatedPolicyConfig, TraceEvent, TraceEventPayload,
@@ -95,5 +97,9 @@ mod tests {
         assert!(ndcg_at_k(&[3.0, 2.0, 1.0], 3) > 0.99);
         let raw_cfg = serde_json::to_string(&EngineConfig::default()).unwrap();
         assert!(SchemaAuditor::audit_config_json(&raw_cfg).is_ok());
+
+        let cat = ProtocolSchemaCatalog::built_in();
+        assert!(cat.validate_endpoint_registered("GET", "/api/undo-tree").is_ok());
+        assert!(cat.validate_endpoint_registered("POST", "/api/replay/verify").is_ok());
     }
 }
