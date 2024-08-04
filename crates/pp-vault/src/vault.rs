@@ -74,6 +74,12 @@ impl PersonalVault {
         self.scopes.len()
     }
 
+    pub fn scope_names(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.scopes.keys().cloned().collect();
+        out.sort();
+        out
+    }
+
     pub fn scope_entries(&self, origin_scope: &str) -> Vec<VaultEntry> {
         self.scopes
             .get(origin_scope)

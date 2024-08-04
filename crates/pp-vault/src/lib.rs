@@ -4,6 +4,7 @@ pub mod corpus_dedup;
 pub mod corpus_sharding;
 pub mod domain_lexicons;
 pub mod encrypted_export;
+pub mod merge_reconciler;
 pub mod privacy;
 pub mod profile;
 pub mod retention_policy;
@@ -18,6 +19,9 @@ pub use corpus_dedup::NearDuplicateFilter;
 pub use corpus_sharding::{ShardedCorpusReader, ShardedIngestStats};
 pub use domain_lexicons::{DomainLexiconCatalog, DomainLexiconItem};
 pub use encrypted_export::{EncryptedVaultEnvelope, VaultExportCodec, VAULT_EXPORT_SCHEMA};
+pub use merge_reconciler::{
+    DeletionTombstone, VaultMergeReconciler, VaultMergeReport, VaultReplicaState,
+};
 pub use privacy::PrivacyGuard;
 pub use profile::PersonalizationProfile;
 pub use retention_policy::{DeletionCertificate, RetentionAuditor};
@@ -221,6 +225,34 @@ mod tests {
         .unwrap();
         assert!(comp_v.contains_term_anywhere("checkpoint"));
         assert!(comp_rep.encrypted_backup_bytes > 50);
+
+        let mut va = PersonalVault::new(PrivacyPolicy::default());
+        let mut vb = PersonalVault::new(PrivacyPolicy::default());
+        let ctx = FieldContext::default();
+        va.learn_term(&ctx, "secret_purged", None, 100, 1.0).unwrap();
+        vb.learn_term(&ctx, "kept_term", None, 120, 2.0).unwrap();
+        let rep_a = VaultReplicaState {
+            replica_id: "laptop".into(),
+            lamport_clock: 2,
+            tombstones: vec![DeletionTombstone {
+                origin_scope: Some(ctx.origin_scope.clone()),
+                term: Some("secret_purged".into()),
+                purge_all: false,
+                deleted_at_ts_sec: 150,
+                reason: "user_purge".into(),
+            }],
+            vault: va,
+        };
+        let rep_b = VaultReplicaState {
+            replica_id: "desktop".into(),
+            lamport_clock: 3,
+            tombstones: vec![],
+            vault: vb,
+        };
+        let (merged, mrep) = VaultMergeReconciler::reconcile(&rep_a, &rep_b, PrivacyPolicy::default()).unwrap();
+        assert!(!merged.vault.contains_term_anywhere("secret_purged"));
+        assert!(merged.vault.contains_term_anywhere("kept_term"));
+        assert_eq!(mrep.suppressed_by_tombstone, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
