@@ -14,6 +14,7 @@ pub mod kv_compactor;
 pub mod lr_scheduler;
 pub mod online_adapter;
 pub mod quantize;
+pub mod quantized_kv_int8;
 pub mod repair_lm;
 pub mod reranker;
 pub mod rope_cache;
@@ -51,6 +52,7 @@ pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
 pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
 pub use online_adapter::{ScopeLowRankDelta, ScopedAdapterRegistry};
 pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
+pub use quantized_kv_int8::{KvQuantizationReport, QuantizedKvCache, QuantizedKvLayerSlab};
 pub use repair_lm::{
     build_repair_dataset, repair_mode_feature, train_repair_seed, RepairScorer,
     RepairScorerSnapshot, RepairTrainingPair, REPAIR_FEATURE_DIM,
@@ -497,5 +499,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tree_sum.branches_evaluated, 2);
+
+        let (q_kv, q_rep) = QuantizedKvCache::from_f32_cache(&kv2).unwrap();
+        assert_eq!(q_kv.layers.len(), cfg.n_layers);
+        assert!(q_rep.mean_k_cosine_sim > 0.99);
+        assert!(q_rep.compression_ratio > 2.0);
     }
 }

@@ -21,6 +21,7 @@ pub mod snippet_engine;
 pub mod suggestion_explainer;
 pub mod triggers;
 pub mod undo_tree;
+pub mod workspace_analytics;
 
 pub use cancel::{CancellationRegistry, CancellationToken};
 pub use code_context::{analyze_code_cursor, CodeCursorAnalysis, CodeLexicalZone};
@@ -51,6 +52,7 @@ pub use suggestion_explainer::{
 };
 pub use triggers::{TriggerDecision, TriggerPolicyEngine, TriggerState};
 pub use undo_tree::{BranchDiffSummary, UndoActionKind, UndoNode, UndoTree};
+pub use workspace_analytics::{TabEfficiencyRow, WorkspaceAnalytics, WorkspaceAnalyticsReport};
 
 #[cfg(test)]
 mod tests {
@@ -274,5 +276,8 @@ mod tests {
         let b_exp = mac_eng.predict().unwrap();
         let exp = SuggestionExplainer::explain_batch(&b_exp);
         assert!(!exp.candidate_explanations.is_empty());
+
+        let w_sum = WorkspaceAnalytics::summarize(&mut ws);
+        assert_eq!(w_sum.tab_count, 2);
     }
 }
