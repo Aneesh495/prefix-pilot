@@ -4,6 +4,7 @@ pub mod completion_ranker_ext;
 pub mod context_filter;
 pub mod edit_macro_recorder;
 pub mod form_context;
+pub mod ghost_text_diff;
 pub mod fuzzy_fusion;
 pub mod governor;
 pub mod interactive_session;
@@ -29,6 +30,7 @@ pub use completion_ranker_ext::{CompletionRankerExt, RankingAuditRow};
 pub use context_filter::CandidateContextFilter;
 pub use edit_macro_recorder::{EditMacro, EditMacroRecorder, MacroReplayStats, MacroStep};
 pub use form_context::{match_form_slot, FormSlotMatch};
+pub use ghost_text_diff::{GhostOverlayRenderer, GhostTextOverlay, InlineDiffSpan, InlineSpanKind};
 pub use fuzzy_fusion::AuxiliarySignalFusion;
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
 pub use interactive_session::{TabSummary, WorkspaceSessionManager};
@@ -279,5 +281,20 @@ mod tests {
 
         let w_sum = WorkspaceAnalytics::summarize(&mut ws);
         assert_eq!(w_sum.tab_count, 2);
+
+        let dummy_cand = pp_types::Candidate {
+            candidate_id: "c_1".into(),
+            kind: pp_types::CandidateKind::WordCompletion,
+            primary_source: pp_types::CandidateSource::CompactTrie,
+            replace_left_bytes: 0,
+            insert_text: "uration".into(),
+            display_text: "configuration".into(),
+            confidence: 0.9,
+            net_grapheme_gain: 7,
+            breakdown: pp_types::ScoreBreakdown::default(),
+        };
+        let ov = GhostOverlayRenderer::render("config", 6, 6, &dummy_cand);
+        assert_eq!(ov.ghost_suffix, "uration");
+        assert!(ov.ansi_terminal_preview.contains("uration"));
     }
 }

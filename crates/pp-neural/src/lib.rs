@@ -1,4 +1,5 @@
 pub mod attention_probe;
+pub mod beam_constrained;
 pub mod beam_decoder;
 pub mod bpe_trainer;
 pub mod calibration;
@@ -13,6 +14,7 @@ pub mod kv_cache;
 pub mod kv_compactor;
 pub mod lr_scheduler;
 pub mod online_adapter;
+pub mod paged_kv_allocator;
 pub mod quantize;
 pub mod quantized_kv_int8;
 pub mod repair_lm;
@@ -31,6 +33,7 @@ pub mod unigram_tokenizer;
 pub mod vocab_stats;
 
 pub use attention_probe::{probe_transformer_attention, AttentionProbeReport, TokenSaliency};
+pub use beam_constrained::{ConstrainedBeamConfig, ConstrainedBeamDecoder, ConstrainedHypothesis};
 pub use beam_decoder::{beam_decode_continuations, BeamHypothesis, BeamSearchOutcome};
 pub use bpe_trainer::{BpeTrainingReport, PreTokenizer, StreamingBpeTrainer};
 pub use calibration::{fit_temperature_and_ece, CalibrationReport, ReliabilityBin};
@@ -51,6 +54,7 @@ pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
 pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
 pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
 pub use online_adapter::{ScopeLowRankDelta, ScopedAdapterRegistry};
+pub use paged_kv_allocator::{PagedKvAllocator, PagedKvStats, PhysicalKvBlock, KV_BLOCK_TOKENS};
 pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
 pub use quantized_kv_int8::{KvQuantizationReport, QuantizedKvCache, QuantizedKvLayerSlab};
 pub use repair_lm::{
@@ -504,5 +508,27 @@ mod tests {
         assert_eq!(q_kv.layers.len(), cfg.n_layers);
         assert!(q_rep.mean_k_cosine_sim > 0.99);
         assert!(q_rep.compression_ratio > 2.0);
+
+        let mut paged = PagedKvAllocator::new(8, 16);
+        let s1 = paged.allocate_sequence();
+        paged.append_token(s1, &[1.0; 8], &[2.0; 8]).unwrap();
+        let s2 = paged.fork_sequence(s1).unwrap();
+        paged.append_token(s2, &[3.0; 8], &[4.0; 8]).unwrap();
+        assert_eq!(paged.read_token(s1, 0).unwrap().0, &[1.0; 8]);
+        assert_eq!(paged.read_token(s2, 1).unwrap().0, &[3.0; 8]);
+
+        let cbeam = ConstrainedBeamDecoder::decode_constrained(
+            &model,
+            &bpe_tok,
+            "val",
+            "val",
+            "",
+            &["validate".into()],
+            InputMode::Technical,
+            LanguageTag::English,
+            &ConstrainedBeamConfig::default(),
+        )
+        .unwrap();
+        assert!(!cbeam.is_empty());
     }
 }
