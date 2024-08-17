@@ -4,6 +4,7 @@ pub mod case_folding;
 pub mod context_window_ring;
 pub mod diff_patch;
 pub mod grapheme;
+pub mod grapheme_cluster_table_ext;
 pub mod grapheme_edit_ops;
 pub mod ime;
 pub mod ime_composer;
@@ -29,6 +30,9 @@ pub use diff_patch::{diff_grapheme_texts, diff_to_trace_payloads, DiffOpKind, Gr
 pub use grapheme::{
     analyze_cursor_context, classify_grapheme, infer_language_from_window, is_word_grapheme,
     CursorTokenContext, ScriptClass,
+};
+pub use grapheme_cluster_table_ext::{
+    classify_char_width, grapheme_display_width, ClusterWidthClass, TerminalWidthProjector,
 };
 pub use grapheme_edit_ops::GraphemeEditOps;
 pub use ime::{ImePhase, ImeSession};
@@ -176,5 +180,11 @@ mod tests {
         assert!(qwerty.key_distance('a', 's') < qwerty.key_distance('a', 'p'));
         assert!(dvorak.sequence_motor_cost_ms("theory") > 0.0);
         assert!(!qwerty.nearest_neighbors('g', 4).is_empty());
+
+        let twp = TerminalWidthProjector::build("a\u{0301}日\u{1F469}\u{200D}\u{1F52C}b");
+        assert_eq!(twp.column_at_grapheme(0), 0);
+        assert_eq!(twp.column_at_grapheme(1), 1);
+        assert_eq!(twp.column_at_grapheme(2), 3);
+        assert_eq!(twp.total_columns, 6);
     }
 }

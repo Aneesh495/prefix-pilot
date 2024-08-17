@@ -1,3 +1,4 @@
+pub mod ahocorasick_filter;
 pub mod bloom_filter;
 pub mod cache;
 pub mod contextual_bias;
@@ -17,6 +18,7 @@ pub mod suffix_array;
 pub mod symbol_trie;
 pub mod trie_compactor;
 
+pub use ahocorasick_filter::{AhoCorasickScanner, PatternMatch};
 pub use bloom_filter::LexiconMembershipFilter;
 pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
 pub use contextual_bias::ContextualTopicBias;
@@ -158,5 +160,10 @@ mod tests {
         assert!(nfa.match_within_distance("verification").is_none());
         let matches = nfa.filter_candidates(&[("configuration", 50), ("confirm", 20)], 2);
         assert_eq!(matches[0].0, "configuration");
+
+        let scanner = AhoCorasickScanner::build(&["sk-", "AKIA", "ghp_"]);
+        let hits = scanner.find_all("token ghp_abc123 and key sk-999");
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].pattern, "ghp_");
     }
 }
