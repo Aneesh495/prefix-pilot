@@ -1,3 +1,4 @@
+pub mod adversarial_probes;
 pub mod architecture_ablation;
 pub mod benchmark_suite_ext;
 pub mod benchmarks;
@@ -13,6 +14,9 @@ pub mod stress_harness;
 pub mod verifier;
 pub mod workload_suites;
 
+pub use adversarial_probes::{
+    run_adversarial_probes, AdversarialProbeResult, AdversarialSuiteReport,
+};
 pub use architecture_ablation::{
     run_architecture_ablation, ArchitectureAblationReport, ArchitectureComparisonRow,
 };
@@ -139,6 +143,9 @@ mod tests {
         let ext = run_extended_benchmarks(&cfg, &corpus, 10).unwrap();
         assert!(ext.undo_tree_branch_credit_ok);
         assert!(ext.seeded_lexicon_count >= 50);
+
+        let adv = run_adversarial_probes(&cfg).unwrap();
+        assert!(adv.all_passed, "adversarial failed: {:?}", adv.probes);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

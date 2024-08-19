@@ -246,6 +246,11 @@ enum Commands {
     },
     /// Demonstrates branching undo-tree alternate path recovery and hash-chained privacy ledger.
     UndoTreeDemo,
+    /// Executes adversarial Unicode trojan-source bidi, combining flood, and exfiltration probes.
+    AdversarialAudit {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -824,6 +829,9 @@ fn run() -> Result<()> {
         }
         Commands::UndoTreeDemo => {
             commands::advanced_cmd::run_undo_tree_and_ledger_demo(&cfg)?;
+        }
+        Commands::AdversarialAudit { out } => {
+            commands::advanced_cmd::run_adversarial_cmd(&cfg, out.as_deref())?;
         }
     }
     Ok(())

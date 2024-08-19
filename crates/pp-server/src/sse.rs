@@ -1,4 +1,6 @@
 use crate::http::ServerState;
+use pp_engine::SuggestionExplainer;
+use pp_evidence::run_adversarial_probes;
 use pp_neural::fit_temperature_and_ece;
 use pp_vault::{VaultCompactionPolicy, VaultCompactor, VaultExportCodec};
 use serde::{Deserialize, Serialize};
@@ -170,6 +172,41 @@ pub fn dispatch_extended_route(
                 frame.to_sse_wire_format(),
             ))
         }
+        ("GET", "/api/explain") => {
+            if let Some(ref batch) = state.last_batch {
+                let rep = SuggestionExplainer::explain_batch(batch);
+                Some((
+                    200,
+                    "application/json".into(),
+                    serde_json::to_string(&rep).unwrap_or_else(|_| "{}".into()),
+                ))
+            } else {
+                Some((
+                    200,
+                    "application/json".into(),
+                    json!({
+                        "batch_id": "none",
+                        "mode": format!("{:?}", state.engine.context.mode),
+                        "budget_status": "idle",
+                        "candidate_explanations": [],
+                        "top_pair_comparison": null,
+                    })
+                    .to_string(),
+                ))
+            }
+        }
+        ("GET", "/api/adversarial") => match run_adversarial_probes(&state.cfg) {
+            Ok(rep) => Some((
+                200,
+                "application/json".into(),
+                serde_json::to_string(&rep).unwrap_or_else(|_| "{}".into()),
+            )),
+            Err(e) => Some((
+                500,
+                "application/json".into(),
+                json!({"error": e.message}).to_string(),
+            )),
+        },
         _ => None,
     }
 }

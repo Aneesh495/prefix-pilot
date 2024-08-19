@@ -123,3 +123,17 @@ pub fn run_undo_tree_and_ledger_demo(cfg: &EngineConfig) -> Result<()> {
     let _ = run_portfolio_demo;
     Ok(())
 }
+
+/// Runs automated adversarial Unicode, trojan-source bidi, and privacy isolation probes.
+pub fn run_adversarial_cmd(cfg: &EngineConfig, out: Option<&Path>) -> Result<()> {
+    let report = pp_evidence::run_adversarial_probes(cfg)?;
+    let body = serde_json::to_string_pretty(&report)?;
+    if let Some(p) = out {
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(p, &body)?;
+    }
+    println!("{}", body);
+    Ok(())
+}
