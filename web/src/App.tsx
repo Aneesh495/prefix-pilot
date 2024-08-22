@@ -12,8 +12,10 @@ import {
   verifyCurrentTrace,
 } from "./api";
 import { AcceptanceDashboard } from "./components/AcceptanceDashboard";
+import { AdversarialSafetyPanel } from "./components/AdversarialSafetyPanel";
 import { AttentionProbeView } from "./components/AttentionProbeView";
 import { CalibrationReliabilityChart } from "./components/CalibrationReliabilityChart";
+import { CandidateExplanationDrawer } from "./components/CandidateExplanationDrawer";
 import { CandidateInspector } from "./components/CandidateInspector";
 import { CodeModePreview } from "./components/CodeModePreview";
 import { CorpusExplorer } from "./components/CorpusExplorer";
@@ -22,6 +24,7 @@ import { EditorCanvas } from "./components/EditorCanvas";
 import { HelpShortcutsModal } from "./components/HelpShortcutsModal";
 import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
+import { KeyboardLayoutCompare } from "./components/KeyboardLayoutCompare";
 import { ModelAblationView } from "./components/ModelAblationView";
 import { MotorSavingsPanel } from "./components/MotorSavingsPanel";
 import { PrivacyLedgerView } from "./components/PrivacyLedgerView";
@@ -332,6 +335,7 @@ export const App: React.FC = () => {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <CandidateInspector candidates={snapshot.prediction?.candidates ?? []} />
+            <CandidateExplanationDrawer />
             <SpeculativeBenchView />
             <AttentionProbeView />
           </div>
@@ -340,7 +344,10 @@ export const App: React.FC = () => {
 
       {tab === "keyboard_ime" && (
         <div className="pp-grid">
-          <KeyboardHeatmap />
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <KeyboardHeatmap />
+            <KeyboardLayoutCompare />
+          </div>
           <ImeSandbox
             onImeStart={(preedit) =>
               applyAndUpdate(() => sendEdit({ kind: "ime_start", preedit }))
@@ -369,6 +376,7 @@ export const App: React.FC = () => {
       {tab === "diagnostics" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           <AcceptanceDashboard />
+          <AdversarialSafetyPanel />
           <div className="pp-grid">
             <PrivacyLedgerView />
             <VaultExportPanel />

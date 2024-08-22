@@ -247,3 +247,52 @@ export interface EncryptedVaultEnvelopeDto {
   ciphertext_hex: string;
   mac_sha256: string;
 }
+
+export interface FeatureContributionDto {
+  factor_name: string;
+  raw_value: number;
+  weighted_impact: number;
+  share_pct: number;
+}
+
+export interface CandidateExplanationDto {
+  candidate_id: string;
+  rank: number;
+  display_text: string;
+  confidence: number;
+  primary_source: string;
+  dominant_reason: string;
+  contributions: FeatureContributionDto[];
+}
+
+export interface PairwiseMarginDto {
+  winner_text: string;
+  runner_up_text: string;
+  total_logit_margin: number;
+  top_deciding_factor: string;
+}
+
+export interface BatchExplanationDto {
+  batch_id: string;
+  mode: string;
+  budget_status: string;
+  candidate_explanations: CandidateExplanationDto[];
+  top_pair_comparison: PairwiseMarginDto | null;
+}
+
+export interface AdversarialProbeResultDto {
+  probe_id: string;
+  category: string;
+  description: string;
+  passed: boolean;
+  elapsed_us: number;
+  details: string;
+}
+
+export interface AdversarialSuiteDto {
+  schema_version: string;
+  total_probes: number;
+  passed_probes: number;
+  all_passed: boolean;
+  probes: AdversarialProbeResultDto[];
+}

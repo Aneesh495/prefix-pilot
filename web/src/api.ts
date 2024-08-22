@@ -1,5 +1,7 @@
 import type {
+  AdversarialSuiteDto,
   AuditLedgerResponseDto,
+  BatchExplanationDto,
   CalibrationReportDto,
   EditorSnapshotDto,
   EncryptedVaultEnvelopeDto,
@@ -130,4 +132,14 @@ export async function exportVaultEncrypted(
   passphrase: string
 ): Promise<EncryptedVaultEnvelopeDto> {
   return jsonPost("/api/vault/export", { passphrase });
+}
+
+export async function fetchExplanation(): Promise<BatchExplanationDto> {
+  const res = await fetch("/api/explain");
+  return res.json();
+}
+
+export async function fetchAdversarialProbes(): Promise<AdversarialSuiteDto> {
+  const res = await fetch("/api/adversarial");
+  return res.json();
 }
