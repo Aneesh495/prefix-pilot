@@ -12,6 +12,7 @@ pub mod gated_mlp_block;
 pub mod gru_lm;
 pub mod kv_cache;
 pub mod kv_compactor;
+pub mod lora_adapter;
 pub mod lr_scheduler;
 pub mod online_adapter;
 pub mod paged_kv_allocator;
@@ -27,6 +28,7 @@ pub mod subword_lm_eval;
 pub mod tensor;
 pub mod token_lattice;
 pub mod tokenizer;
+pub mod top_p_sampler;
 pub mod trainer;
 pub mod transformer;
 pub mod unigram_tokenizer;
@@ -52,6 +54,7 @@ pub use gated_mlp_block::{silu, silu_grad, SwiGluCache, SwiGluFfn, SwiGluSnapsho
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
 pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
+pub use lora_adapter::{LoraForwardCache, LoraLinearLayer, LoraSnapshot};
 pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
 pub use online_adapter::{ScopeLowRankDelta, ScopedAdapterRegistry};
 pub use paged_kv_allocator::{PagedKvAllocator, PagedKvStats, PhysicalKvBlock, KV_BLOCK_TOKENS};
@@ -78,6 +81,9 @@ pub use subword_lm_eval::{evaluate_fluency_perplexity, PerplexityReport, SlicePe
 pub use tensor::{softmax_inplace, Matrix, ParamState};
 pub use token_lattice::{LatticeArc, LatticePath, SubwordLattice, SuffixConstraintMask};
 pub use tokenizer::{HybridTokenizer, MERGE_BASE_OFFSET as BPE_MERGE_BASE};
+pub use top_p_sampler::{
+    LogitsProcessorPipeline, MirostatSampler, SampledTokenOutcome, SamplingConfig,
+};
 pub use trainer::{
     build_reranker_examples_from_docs, load_trained_bundle, save_trained_bundle, train_fluency_seed,
     train_reranker_seed, RerankerTrainingExample, TrainedBundle, DEFAULT_TRAINING_SEEDS,
@@ -530,5 +536,21 @@ mod tests {
         )
         .unwrap();
         assert!(!cbeam.is_empty());
+
+        let base_w = Matrix::rand_normal_scaled(6, 8, 0.2, &mut rand::SeedableRng::seed_from_u64(3));
+        let mut lora = LoraLinearLayer::wrap_frozen(base_w, 2, 4.0, 19).unwrap();
+        let x_lora = Matrix::rand_normal_scaled(2, 8, 0.4, &mut rand::SeedableRng::seed_from_u64(5));
+        let (_, lcache) = lora.forward(&x_lora).unwrap();
+        let d_out_l = Matrix::ones(2, 6);
+        lora.zero_grad();
+        let _dx = lora.backward(&lcache, &d_out_l).unwrap();
+        let merged = lora.merge_into_dense();
+        assert_eq!(merged.rows, 6);
+        assert!(lora.trainable_param_count() < 6 * 8);
+
+        let mut miro = MirostatSampler::new(2.5, 0.1);
+        let mut rng_m = rand::SeedableRng::seed_from_u64(8);
+        let sample_m = miro.step_sample(&[2.1, 0.4, -1.0, 0.0], &mut rng_m);
+        assert!(sample_m.probability > 0.0);
     }
 }
