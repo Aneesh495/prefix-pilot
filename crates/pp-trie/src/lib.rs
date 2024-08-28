@@ -4,6 +4,7 @@ pub mod cache;
 pub mod contextual_bias;
 pub mod dawg;
 pub mod error_model;
+pub mod fst_index;
 pub mod fuzzy_automaton;
 pub mod fuzzy_nfa;
 pub mod kneser_ney;
@@ -24,6 +25,7 @@ pub use cache::{BoundedPredictionCache, CacheKey, CacheTelemetry};
 pub use contextual_bias::ContextualTopicBias;
 pub use dawg::{CompactDawg, DawgNode, DawgStats};
 pub use error_model::{FuzzyErrorModel, RepairCandidate};
+pub use fst_index::{FstIndexStats, IndexedLexicon, LexiconEntry, TermBlock};
 pub use fuzzy_automaton::{AutomatonHit, FuzzyTrieAutomaton};
 pub use fuzzy_nfa::BitVecLevenshteinAutomaton;
 pub use kneser_ney::ModifiedKneserNey;
@@ -165,5 +167,16 @@ mod tests {
         let hits = scanner.find_all("token ghp_abc123 and key sk-999");
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].pattern, "ghp_");
+
+        let idx_lex = IndexedLexicon::build(
+            vec![
+                LexiconEntry { term: "incremental".into(), payload_score: 9.0, frequency: 40 },
+                LexiconEntry { term: "indexed".into(), payload_score: 6.0, frequency: 20 },
+                LexiconEntry { term: "telemetry".into(), payload_score: 8.0, frequency: 30 },
+            ],
+            4,
+        );
+        assert!(idx_lex.contains_exact("incremental"));
+        assert_eq!(idx_lex.prefix_range("in", 4).len(), 2);
     }
 }

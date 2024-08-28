@@ -7,6 +7,7 @@ pub mod form_context;
 pub mod ghost_text_diff;
 pub mod fuzzy_fusion;
 pub mod governor;
+pub mod hotkey_keymap;
 pub mod interactive_session;
 pub mod keystroke_model;
 pub mod multi_token;
@@ -33,6 +34,7 @@ pub use form_context::{match_form_slot, FormSlotMatch};
 pub use ghost_text_diff::{GhostOverlayRenderer, GhostTextOverlay, InlineDiffSpan, InlineSpanKind};
 pub use fuzzy_fusion::AuxiliarySignalFusion;
 pub use governor::{LatencyGovernor, NeuralExecutionPlan};
+pub use hotkey_keymap::{EditorCommand, HotkeyRouter, KeyChord, KeymapProfile};
 pub use interactive_session::{TabSummary, WorkspaceSessionManager};
 pub use keystroke_model::{KeystrokeEffortModel, MotorCostReport};
 pub use multi_token::{MultiTokenPlanner, MultiTokenStepState};
@@ -296,5 +298,9 @@ mod tests {
         let ov = GhostOverlayRenderer::render("config", 6, 6, &dummy_cand);
         assert_eq!(ov.ghost_suffix, "uration");
         assert!(ov.ansi_terminal_preview.contains("uration"));
+
+        let router = HotkeyRouter::for_profile(KeymapProfile::Standard);
+        assert_eq!(router.resolve(&KeyChord::plain("Tab"), false, true), EditorCommand::AcceptTopCandidate);
+        assert_eq!(router.resolve(&KeyChord::plain("Tab"), true, true), EditorCommand::PassThroughToHost);
     }
 }
