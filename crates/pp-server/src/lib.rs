@@ -4,6 +4,7 @@ pub mod desktop_client;
 pub mod http;
 pub mod macos_ax_bridge;
 pub mod metrics_endpoint;
+pub mod session_store;
 pub mod sse;
 pub mod workspace_routes;
 
@@ -99,5 +100,12 @@ mod tests {
         assert!(sse::dispatch_extended_route("GET", "/api/events", "", &mut st).is_some());
         let frame = sse::TelemetryStreamFrame::from_state(&st);
         assert!(frame.to_sse_wire_format().contains("event: telemetry_tick"));
+
+        let mut reg = session_store::ClientSessionRegistry::new(8, 300);
+        reg.touch("s1", "browser", 100);
+        reg.touch("s2", "cli", 500);
+        let ev = reg.evict_expired(550);
+        assert_eq!(ev.expired_evicted, 1);
+        assert_eq!(reg.len(), 1);
     }
 }

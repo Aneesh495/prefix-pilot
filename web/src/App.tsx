@@ -25,8 +25,10 @@ import { HelpShortcutsModal } from "./components/HelpShortcutsModal";
 import { ImeSandbox } from "./components/ImeSandbox";
 import { KeyboardHeatmap } from "./components/KeyboardHeatmap";
 import { KeyboardLayoutCompare } from "./components/KeyboardLayoutCompare";
+import { LoraAdapterPanel } from "./components/LoraAdapterPanel";
 import { ModelAblationView } from "./components/ModelAblationView";
 import { MotorSavingsPanel } from "./components/MotorSavingsPanel";
+import { PagedKvMonitor } from "./components/PagedKvMonitor";
 import { PrivacyLedgerView } from "./components/PrivacyLedgerView";
 import { ReplayPanel } from "./components/ReplayPanel";
 import { SpeculativeBenchView } from "./components/SpeculativeBenchView";
@@ -369,6 +371,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <ModelAblationView />
             <CalibrationReliabilityChart />
+            <LoraAdapterPanel />
           </div>
         </div>
       )}
@@ -377,6 +380,7 @@ export const App: React.FC = () => {
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           <AcceptanceDashboard />
           <AdversarialSafetyPanel />
+          <PagedKvMonitor telemetry={snapshot.telemetry} />
           <div className="pp-grid">
             <PrivacyLedgerView />
             <VaultExportPanel />

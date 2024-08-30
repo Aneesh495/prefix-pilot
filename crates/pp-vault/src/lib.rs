@@ -8,6 +8,7 @@ pub mod merge_reconciler;
 pub mod privacy;
 pub mod profile;
 pub mod retention_policy;
+pub mod retention_scheduler;
 pub mod scrubber;
 pub mod vault;
 pub mod vault_compactor;
@@ -25,6 +26,7 @@ pub use merge_reconciler::{
 pub use privacy::PrivacyGuard;
 pub use profile::PersonalizationProfile;
 pub use retention_policy::{DeletionCertificate, RetentionAuditor};
+pub use retention_scheduler::{MaintenanceRecommendation, RetentionPlanner, VaultHealthReport};
 pub use scrubber::{CorpusScrubber, ScrubFinding, ScrubOutcome};
 pub use vault::{PersonalVault, PurgeReport, VaultEntry, VaultHit, VAULT_SCHEMA_VERSION};
 pub use vault_compactor::{VaultCompactionPolicy, VaultCompactionReport, VaultCompactor};
@@ -253,6 +255,9 @@ mod tests {
         assert!(!merged.vault.contains_term_anywhere("secret_purged"));
         assert!(merged.vault.contains_term_anywhere("kept_term"));
         assert_eq!(mrep.suppressed_by_tombstone, 1);
+
+        let hr = RetentionPlanner::evaluate_health(&merged.vault, 1_000_000, 500_000);
+        assert!(hr.recommendations.iter().any(|r| matches!(r, MaintenanceRecommendation::CompactWal { .. })));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
