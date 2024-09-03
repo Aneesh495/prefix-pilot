@@ -8,12 +8,14 @@ pub mod checkpoint_diff;
 pub mod contrastive_ranker;
 pub mod decoder;
 pub mod distill_trainer;
+pub mod flash_linear_attn;
 pub mod gated_mlp_block;
 pub mod gru_lm;
 pub mod kv_cache;
 pub mod kv_compactor;
 pub mod lora_adapter;
 pub mod lr_scheduler;
+pub mod moe_router;
 pub mod online_adapter;
 pub mod paged_kv_allocator;
 pub mod quantize;
@@ -50,12 +52,14 @@ pub use distill_trainer::{
     distill_transformer_to_char_conv, distill_transformer_to_gru, kl_ce_blended_logit_grad,
     DistillConfig, DistillReport, DistillStepMetric,
 };
+pub use flash_linear_attn::{elu_plus_one, CausalLinearAttention, LinearAttentionAudit};
 pub use gated_mlp_block::{silu, silu_grad, SwiGluCache, SwiGluFfn, SwiGluSnapshot};
 pub use gru_lm::{train_gru_seed, GruConfig, GruLanguageModel, GruSnapshot};
 pub use kv_cache::{IncrementalKvCache, KvCacheStats, LayerKv};
 pub use kv_compactor::{CompactionOutcome, KvWindowCompactor};
 pub use lora_adapter::{LoraForwardCache, LoraLinearLayer, LoraSnapshot};
 pub use lr_scheduler::{GradientHealthMonitor, LrSchedulePolicy};
+pub use moe_router::{ExpertRoutingStat, MoeRoutingSummary, SparseMoeBlock};
 pub use online_adapter::{ScopeLowRankDelta, ScopedAdapterRegistry};
 pub use paged_kv_allocator::{PagedKvAllocator, PagedKvStats, PhysicalKvBlock, KV_BLOCK_TOKENS};
 pub use quantize::{audit_transformer_quantization, QuantizationAudit, QuantizedMatrix};
@@ -552,5 +556,17 @@ mod tests {
         let mut rng_m = rand::SeedableRng::seed_from_u64(8);
         let sample_m = miro.step_sample(&[2.1, 0.4, -1.0, 0.0], &mut rng_m);
         assert!(sample_m.probability > 0.0);
+
+        let moe = SparseMoeBlock::from_random_init(8, 12, 4, 2, 31).unwrap();
+        let xm = Matrix::rand_normal_scaled(3, 8, 0.3, &mut rand::SeedableRng::seed_from_u64(4));
+        let (ym, mrep) = moe.forward(&xm).unwrap();
+        assert_eq!(ym.rows, 3);
+        assert_eq!(mrep.num_experts, 4);
+        assert!(mrep.aux_load_balance_loss >= 0.0);
+
+        let lin = CausalLinearAttention::from_random_init(8, 53);
+        let xl = Matrix::rand_normal_scaled(4, 8, 0.3, &mut rand::SeedableRng::seed_from_u64(14));
+        let laud = lin.audit_recurrence_equivalence(&xl).unwrap();
+        assert!(laud.max_step_vs_parallel_diff < 1e-5);
     }
 }
