@@ -20,6 +20,7 @@ pub mod replay;
 pub mod session_analytics;
 pub mod simulator;
 pub mod snippet_engine;
+pub mod snippet_variables;
 pub mod suggestion_explainer;
 pub mod triggers;
 pub mod undo_tree;
@@ -50,6 +51,7 @@ pub use replay::{ReplayVerificationOutcome, TraceReplayer};
 pub use session_analytics::{summarize_trace_analytics, ModeAnalytics, SessionAnalyticsReport};
 pub use simulator::{simulate_document_entry, SimulationSummary};
 pub use snippet_engine::{SnippetCatalog, SnippetTemplate};
+pub use snippet_variables::{ExpandedSnippet, SnippetTabStop, SnippetVariableExpander};
 pub use suggestion_explainer::{
     BatchExplanationReport, CandidateExplanation, FeatureContribution, PairwiseMarginComparison,
     SuggestionExplainer,
@@ -302,5 +304,12 @@ mod tests {
         let router = HotkeyRouter::for_profile(KeymapProfile::Standard);
         assert_eq!(router.resolve(&KeyChord::plain("Tab"), false, true), EditorCommand::AcceptTopCandidate);
         assert_eq!(router.resolve(&KeyChord::plain("Tab"), true, true), EditorCommand::PassThroughToHost);
+
+        let mut env = std::collections::HashMap::new();
+        env.insert("TM_FILENAME", "engine.rs");
+        let snip = SnippetVariableExpander::expand("// $TM_FILENAME\nfn ${1:run}(x: ${2:i32}) {$0}", &env);
+        assert!(snip.rendered_text.contains("engine.rs"));
+        assert_eq!(snip.tab_stops.len(), 3);
+        assert_eq!(snip.tab_stops[0].default_value, "run");
     }
 }

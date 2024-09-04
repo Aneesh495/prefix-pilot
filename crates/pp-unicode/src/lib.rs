@@ -14,6 +14,7 @@ pub mod norm;
 pub mod offsets;
 pub mod oracle;
 pub mod rope_chunked;
+pub mod script_detector;
 pub mod script_profiles;
 pub mod surrogate;
 pub mod unicode_tables;
@@ -46,6 +47,7 @@ pub use norm::{
 pub use offsets::{OffsetIndex, TextCoordinate};
 pub use oracle::{run_unicode_oracle, OracleSampleStream, UnicodeOracleReport};
 pub use rope_chunked::ChunkedRope;
+pub use script_detector::{MultiScriptDetector, ScriptDistribution};
 pub use script_profiles::ScriptLocaleProfile;
 pub use surrogate::{sanitize_utf16_selection, LineColumnCoord, LineColumnIndex};
 pub use unicode_tables::{count_complex_clusters, gcb_property, segment_uax29_clusters, GcbProperty};
@@ -186,5 +188,10 @@ mod tests {
         assert_eq!(twp.column_at_grapheme(1), 1);
         assert_eq!(twp.column_at_grapheme(2), 3);
         assert_eq!(twp.total_columns, 6);
+
+        let sd_de = MultiScriptDetector::classify("Die große Straße und Konfiguration für das System");
+        assert_eq!(sd_de.detected_language, LanguageTag::German);
+        let sd_ja = MultiScriptDetector::classify("これは日本語の入力テストです");
+        assert_eq!(sd_ja.detected_language, LanguageTag::Japanese);
     }
 }
