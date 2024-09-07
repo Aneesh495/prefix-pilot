@@ -1,6 +1,7 @@
 pub mod batch_api;
 pub mod desktop_bridge;
 pub mod desktop_client;
+pub mod health_diagnostics;
 pub mod http;
 pub mod macos_ax_bridge;
 pub mod metrics_endpoint;
@@ -107,5 +108,8 @@ mod tests {
         let ev = reg.evict_expired(550);
         assert_eq!(ev.expired_evicted, 1);
         assert_eq!(reg.len(), 1);
+
+        let ddiag = health_diagnostics::run_deep_diagnostics(&st);
+        assert!(ddiag.healthy, "deep diagnostics failed: {:?}", ddiag.checks);
     }
 }

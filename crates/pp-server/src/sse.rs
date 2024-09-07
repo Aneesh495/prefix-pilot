@@ -207,6 +207,14 @@ pub fn dispatch_extended_route(
                 json!({"error": e.message}).to_string(),
             )),
         },
+        ("GET", "/api/diagnostics/deep") => {
+            let rep = crate::health_diagnostics::run_deep_diagnostics(state);
+            Some((
+                200,
+                "application/json".into(),
+                serde_json::to_string(&rep).unwrap_or_else(|_| "{}".into()),
+            ))
+        }
         _ => None,
     }
 }

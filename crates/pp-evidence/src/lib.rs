@@ -10,6 +10,7 @@ pub mod heap_audit;
 pub mod motor_cost_eval;
 pub mod neg_controls;
 pub mod regret_audit;
+pub mod regression_matrix;
 pub mod stress_harness;
 pub mod verifier;
 pub mod workload_suites;
@@ -39,6 +40,10 @@ pub use heap_audit::{audit_engine_heap, EngineHeapAuditReport, MemorySubsystemAu
 pub use motor_cost_eval::{audit_trace_motor_savings, MotorSavingsAudit};
 pub use neg_controls::run_negative_controls;
 pub use regret_audit::{audit_session_regret, RegretAuditReport};
+pub use regression_matrix::{
+    RegressionAuditReport, RegressionBaselineThresholds, RegressionGateCheck,
+    RegressionGateComparator,
+};
 pub use stress_harness::{run_rapid_burst_stress, StressBurstReport};
 pub use verifier::{write_evidence_bundle, EvidenceBundleManifest, EvidenceVerifier};
 pub use workload_suites::{run_workload_suites, WorkloadCaseResult, WorkloadSuiteReport};
@@ -146,6 +151,19 @@ mod tests {
 
         let adv = run_adversarial_probes(&cfg).unwrap();
         assert!(adv.all_passed, "adversarial failed: {:?}", adv.probes);
+
+        let reg = RegressionGateComparator::evaluate(
+            &g02,
+            &g03,
+            &RegressionBaselineThresholds {
+                min_required_fluency_mrr: 0.01,
+                min_required_repair_mrr: 0.05,
+                max_allowed_p50_latency_us: 250_000,
+                max_allowed_p95_latency_us: 500_000,
+                ..Default::default()
+            },
+        );
+        assert!(reg.all_passed, "regression checks: {:?}", reg.checks);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
