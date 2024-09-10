@@ -62,6 +62,12 @@ cargo run --release -p pp-cli -- replay --trace evidence/quick-demo/demo_trace.p
 
 # Self-test the first-party desktop integration protocol (pp.desktop.v1)
 cargo run --release -p pp-cli -- desktop-bridge --self-test
+
+# Extended benchmarks: distillation, speculative KV verification, undo DAG, adversarial safety
+cargo run --release -p pp-cli -- speculative-bench --steps 16
+cargo run --release -p pp-cli -- distill --steps 24
+cargo run --release -p pp-cli -- undo-tree-demo
+cargo run --release -p pp-cli -- adversarial-audit
 ```
 
 ## Acceptance Gates and Scope of Measured Claims
