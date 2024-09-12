@@ -75,7 +75,7 @@ impl OffsetIndex {
         if grapheme_idx > max_g {
             return Err(PrefixPilotError::new(
                 ErrorCode::InvalidOffset,
-                format!("grapheme index {} out of bounds (max {})", grapheme_idx, max_g),
+                format!("grapheme index {grapheme_idx} out of bounds (max {max_g})"),
             ));
         }
         Ok(TextCoordinate {

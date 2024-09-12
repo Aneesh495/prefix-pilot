@@ -35,7 +35,7 @@ impl AuxiliarySignalFusion {
                     let ins = sm.symbol[prefix.len()..].to_string();
                     next_id += 1;
                     out.push(Candidate {
-                        candidate_id: format!("aux_{}", next_id),
+                        candidate_id: format!("aux_{next_id}"),
                         kind: CandidateKind::WordCompletion,
                         primary_source: CandidateSource::CompactTrie,
                         replace_left_bytes: 0,
@@ -59,7 +59,7 @@ impl AuxiliarySignalFusion {
         if let Some(rule) = spell_rules.check_token(prefix, mode) {
             next_id += 1;
             out.push(Candidate {
-                candidate_id: format!("aux_{}", next_id),
+                candidate_id: format!("aux_{next_id}"),
                 kind: CandidateKind::Autocorrect,
                 primary_source: CandidateSource::ErrorModel,
                 replace_left_bytes: prefix.len(),
@@ -87,7 +87,7 @@ impl AuxiliarySignalFusion {
                 let kn_lp = kn.log_prob(prev2, prev1, pm.phrase.split_whitespace().next().unwrap_or(&pm.phrase)) as f32;
                 next_id += 1;
                 out.push(Candidate {
-                    candidate_id: format!("aux_{}", next_id),
+                    candidate_id: format!("aux_{next_id}"),
                     kind: CandidateKind::PhraseCompletion,
                     primary_source: CandidateSource::SafeCorpus,
                     replace_left_bytes: 0,
@@ -114,7 +114,7 @@ impl AuxiliarySignalFusion {
                     if psim >= 0.6 {
                         next_id += 1;
                         out.push(Candidate {
-                            candidate_id: format!("aux_{}", next_id),
+                            candidate_id: format!("aux_{next_id}"),
                             kind: CandidateKind::SpellingHint,
                             primary_source: CandidateSource::ErrorModel,
                             replace_left_bytes: prefix.len(),

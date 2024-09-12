@@ -36,7 +36,8 @@ pub struct ArchitectureAblationReport {
 /// 3. `ModifiedKneserNey` 3-gram
 /// 4. `NgramBaseline` (Stupid Backoff)
 /// 5. `FrequencyBaseline`
-/// alongside int8 quantization fidelity, temperature calibration, and tokenizer fertility.
+///
+/// Benchmarks also inspect int8 quantization fidelity, temperature calibration, and tokenizer fertility.
 pub fn run_architecture_ablation(
     cfg: &EngineConfig,
     manifest: &CorpusManifest,

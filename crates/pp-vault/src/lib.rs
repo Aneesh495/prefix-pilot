@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod audit_log;
 pub mod corpus;
 pub mod corpus_dedup;

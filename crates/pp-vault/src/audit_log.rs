@@ -38,7 +38,7 @@ impl PrivacyAuditLedger {
             .map(|e| e.entry_hash.clone())
             .unwrap_or_else(|| "0".repeat(64));
         let action_json = serde_json::to_string(&action).unwrap_or_default();
-        let entry_hash = sha256_hex(format!("{}|{}|{}|{}", seq, ts_sec, prev_hash, action_json).as_bytes());
+        let entry_hash = sha256_hex(format!("{seq}|{ts_sec}|{prev_hash}|{action_json}").as_bytes());
         self.entries.push(PrivacyAuditEntry {
             seq,
             ts_sec,

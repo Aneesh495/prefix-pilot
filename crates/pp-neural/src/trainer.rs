@@ -315,7 +315,7 @@ pub fn build_reranker_examples_from_docs(
             for d_i in 0..3 {
                 let distractor = words[(w_idx + d_i + 1) % words.len()];
                 candidates.push(Candidate {
-                    candidate_id: format!("dist_{}", d_i),
+                    candidate_id: format!("dist_{d_i}"),
                     kind: if d_i == 2 {
                         CandidateKind::Autocorrect
                     } else {

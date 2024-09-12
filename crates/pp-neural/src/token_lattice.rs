@@ -321,8 +321,11 @@ impl SuffixConstraintMask {
         let lower_pref = partial_prefix.to_lowercase();
         let mut expected_tails: Vec<Vec<u8>> = Vec::new();
         for cand in candidate_lexemes {
-            if cand.to_lowercase().starts_with(&lower_pref) && cand.len() > partial_prefix.len() {
-                expected_tails.push(cand[partial_prefix.len()..].as_bytes().to_vec());
+            if cand.to_lowercase().starts_with(&lower_pref)
+                && cand.len() > partial_prefix.len()
+                && cand.is_char_boundary(partial_prefix.len())
+            {
+                expected_tails.push(cand.as_bytes()[partial_prefix.len()..].to_vec());
             }
         }
 

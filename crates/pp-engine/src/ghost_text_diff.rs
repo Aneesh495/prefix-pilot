@@ -90,7 +90,7 @@ impl GhostOverlayRenderer {
         let mut ansi = String::new();
         ansi.push_str(&left_tail);
         if !deleted_left_text.is_empty() {
-            ansi.push_str(&format!("\x1b[9;31m{}\x1b[0m", deleted_left_text));
+            ansi.push_str(&format!("\x1b[9;31m{deleted_left_text}\x1b[0m"));
         }
         if !candidate.insert_text.is_empty() {
             ansi.push_str(&format!("\x1b[2;36m{}\x1b[0m", candidate.insert_text));

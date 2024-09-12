@@ -88,7 +88,7 @@ impl VaultWal {
             .append(true)
             .open(&self.wal_path)?;
         let encoded = serde_json::to_string(&rec)?;
-        writeln!(file, "{}", encoded)?;
+        writeln!(file, "{encoded}")?;
         file.flush()?;
         Ok(seq)
     }

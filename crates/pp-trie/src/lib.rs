@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod ahocorasick_filter;
 pub mod bloom_filter;
 pub mod cache;

@@ -74,7 +74,7 @@ impl ProtocolSchemaCatalog {
         } else {
             Err(PrefixPilotError::new(
                 ErrorCode::ConfigInvalid,
-                format!("Endpoint {} {} is missing from protocol schema catalog", method, path),
+                format!("Endpoint {method} {path} is missing from protocol schema catalog"),
             ))
         }
     }

@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod candidate;
 pub mod config;
 pub mod error;
@@ -60,7 +62,7 @@ mod tests {
         let mut geom = KeyboardGeometry::new(KeyboardLayout::Qwerty);
         let adj = geom.substitution_cost('e', 'r');
         let far = geom.substitution_cost('q', 'p');
-        assert!(adj < far, "adjacent key cost {} should be < far {}", adj, far);
+        assert!(adj < far, "adjacent key cost {adj} should be < far {far}");
         assert!(geom.is_cross_hand('a', 'k'));
         assert!(!geom.is_cross_hand('a', 's'));
 

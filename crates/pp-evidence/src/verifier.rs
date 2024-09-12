@@ -201,7 +201,7 @@ impl EvidenceVerifier {
                 };
                 (ok, detail)
             }
-            Err(e) => (false, format!("Replay rejected trace: {}", e)),
+            Err(e) => (false, format!("Replay rejected trace: {e}")),
         };
         checks.push(VerificationCheck {
             check_id: "CHK-04-independent-trace-replay".to_string(),

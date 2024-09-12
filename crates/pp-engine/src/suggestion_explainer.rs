@@ -179,7 +179,7 @@ impl SuggestionExplainer {
         factor_deltas.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
         let top_deciding = factor_deltas
             .first()
-            .map(|(n, d)| format!("{} ({:+.3})", n, d))
+            .map(|(n, d)| format!("{n} ({d:+.3})"))
             .unwrap_or_default();
 
         PairwiseMarginComparison {

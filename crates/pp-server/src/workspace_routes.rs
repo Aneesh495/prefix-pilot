@@ -34,7 +34,7 @@ pub fn handle_workspace_extension_route(
                 .map(|&tid| {
                     let b = st.engine.tokenizer.token_bytes(tid);
                     if b.is_empty() {
-                        format!("<{}>", tid)
+                        format!("<{tid}>")
                     } else {
                         String::from_utf8_lossy(b).to_string()
                     }

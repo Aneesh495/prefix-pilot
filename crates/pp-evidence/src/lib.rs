@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod adversarial_probes;
 pub mod architecture_ablation;
 pub mod benchmark_suite_ext;

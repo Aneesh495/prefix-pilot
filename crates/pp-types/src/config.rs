@@ -245,7 +245,7 @@ impl EngineConfig {
             if policy.max_completion_tokens == 0 || policy.max_completion_tokens > 16 {
                 return Err(PrefixPilotError::new(
                     ErrorCode::ConfigInvalid,
-                    format!("mode '{}' max_completion_tokens must be in 1..=16", mode_name),
+                    format!("mode '{mode_name}' max_completion_tokens must be in 1..=16"),
                 ));
             }
         }

@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod attention_probe;
 pub mod beam_constrained;
 pub mod beam_decoder;
@@ -136,9 +138,7 @@ mod tests {
         let fd = (lp - lm) / (2.0 * eps);
         assert!(
             (analytical_wq - fd).abs() < 2e-3,
-            "wq grad mismatch: analytical={} fd={}",
-            analytical_wq,
-            fd
+            "wq grad mismatch: analytical={analytical_wq} fd={fd}"
         );
     }
 
@@ -170,9 +170,7 @@ mod tests {
         let fd = (lp - lm) / (2.0 * eps);
         assert!(
             (analytical - fd).abs() < 2e-3,
-            "reranker w1 grad mismatch: analytical={} fd={}",
-            analytical,
-            fd
+            "reranker w1 grad mismatch: analytical={analytical} fd={fd}"
         );
     }
 
@@ -205,7 +203,7 @@ mod tests {
         let mut kv_fresh = IncrementalKvCache::new(cfg.n_layers, cfg.d_model, cfg.max_seq_len);
         let (l2_full, _, _) = model.forward_incremental(&seq2, &mut kv_fresh).unwrap();
         for (a, b) in l2_inc.iter().zip(l2_full.iter()) {
-            assert!((a - b).abs() < 1e-4, "kv mismatch {} vs {}", a, b);
+            assert!((a - b).abs() < 1e-4, "kv mismatch {a} vs {b}");
         }
         assert_eq!(l1.len(), cfg.vocab_size);
     }
@@ -314,7 +312,7 @@ mod tests {
         gm.zero_grad();
         let lm = gm.forward_backward(&[1, 5, 8], &[5, 8, 2]);
         let fd = (lp - lm) / (2.0 * eps);
-        assert!((an - fd).abs() < 2e-3, "GRU grad mismatch {} vs {}", an, fd);
+        assert!((an - fd).abs() < 2e-3, "GRU grad mismatch {an} vs {fd}");
 
         let mut cc = CrossContextScorer::from_random_init(32, 8, 3);
         let l0 = cc.train_contrastive_step(&[4, 5], &[9], &[&[11], &[12]], 0.05, 1);
@@ -343,7 +341,7 @@ mod tests {
 
         let mut reg = ScopedAdapterRegistry::default();
         let ad = reg.get_or_create("notes.work", 16, 280, 4);
-        ad.adapt_on_accept(&vec![0.1; 16], 42, 0.05);
+        ad.adapt_on_accept(&[0.1; 16], 42, 0.05);
         assert_eq!(ad.updates_applied, 1);
         assert!(reg.purge_scope("notes.work"));
 
@@ -393,7 +391,7 @@ mod tests {
         cm.zero_grad();
         let clm = cm.forward_backward(&cin, &ctgt);
         let cfd = (clp - clm) / (2.0 * ceps);
-        assert!((can - cfd).abs() < 2e-3, "CharConv grad mismatch {} vs {}", can, cfd);
+        assert!((can - cfd).abs() < 2e-3, "CharConv grad mismatch {can} vs {cfd}");
 
         let spec = SpeculativeDecoder::verify_draft(
             &model,
@@ -496,7 +494,7 @@ mod tests {
         let (om, _) = swm.forward(&x_in).unwrap();
         let lm_s: f32 = om.data.iter().sum();
         let swi_fd = (lp_s - lm_s) / (2.0 * eps_s);
-        assert!((swi_an - swi_fd).abs() < 2e-3, "SwiGLU grad mismatch {} vs {}", swi_an, swi_fd);
+        assert!((swi_an - swi_fd).abs() < 2e-3, "SwiGLU grad mismatch {swi_an} vs {swi_fd}");
         assert_eq!(out_s.rows, 2);
 
         let tree_sum = TreeSpeculativeVerifier::verify_branches(

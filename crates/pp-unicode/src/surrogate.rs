@@ -81,8 +81,7 @@ pub fn sanitize_utf16_selection(
         return Err(PrefixPilotError::new(
             ErrorCode::InvalidSpan,
             format!(
-                "UTF-16 selection ({}, {}) far out of range (max {})",
-                start_u16, end_u16, total_u16
+                "UTF-16 selection ({start_u16}, {end_u16}) far out of range (max {total_u16})"
             ),
         ));
     }

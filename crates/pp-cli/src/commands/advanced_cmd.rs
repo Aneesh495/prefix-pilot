@@ -22,7 +22,7 @@ pub fn run_speculative_bench(cfg: &EngineConfig, steps: usize, out: Option<&Path
         }
         fs::write(p, &body)?;
     }
-    println!("{}", body);
+    println!("{body}");
     Ok(())
 }
 
@@ -70,7 +70,7 @@ pub fn run_distill_cmd(cfg: &EngineConfig, steps: usize, out: Option<&Path>) -> 
         }
         fs::write(p, &payload)?;
     }
-    println!("{}", payload);
+    println!("{payload}");
     Ok(())
 }
 
@@ -110,7 +110,7 @@ pub fn run_undo_tree_and_ledger_demo(cfg: &EngineConfig) -> Result<()> {
         "prefetch_stats": engine.prefetcher.stats,
         "bloom_bytes": engine.lexicon_bloom.byte_size(),
     }))?;
-    println!("{}", payload);
+    println!("{payload}");
 
     // Also keep symbols referenced cleanly
     let _ = (
@@ -134,6 +134,6 @@ pub fn run_adversarial_cmd(cfg: &EngineConfig, out: Option<&Path>) -> Result<()>
         }
         fs::write(p, &body)?;
     }
-    println!("{}", body);
+    println!("{body}");
     Ok(())
 }

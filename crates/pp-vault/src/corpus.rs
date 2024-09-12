@@ -148,7 +148,7 @@ impl SafeCorpusRetriever {
                     let phrase_end = (i + 3).min(words.len());
                     let phrase = words[i..phrase_end]
                         .join(" ")
-                        .trim_end_matches(|c: char| c == ',' || c == ';')
+                        .trim_end_matches([',', ';'])
                         .to_string();
                     if phrase.len() > prefix.len() {
                         hits.push(CorpusRetrievalHit {

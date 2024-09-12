@@ -54,8 +54,7 @@ impl PackedTrieCodec {
             return Err(PrefixPilotError::new(
                 ErrorCode::IntegrityViolation,
                 format!(
-                    "packed trie checksum mismatch: expected {}, got {}",
-                    expected_sha, actual_sha
+                    "packed trie checksum mismatch: expected {expected_sha}, got {actual_sha}"
                 ),
             ));
         }

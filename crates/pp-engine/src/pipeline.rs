@@ -248,7 +248,7 @@ impl PrefixPilotEngine {
             self.buffer.version_id(),
             self.now_ts_ms,
             UndoActionKind::ManualDelete,
-            format!("-{}L/-{}R", left_graphemes, right_graphemes),
+            format!("-{left_graphemes}L/-{right_graphemes}R"),
             0,
         );
         self.record_event(TraceEventPayload::Delete {
@@ -455,7 +455,7 @@ impl PrefixPilotEngine {
         let version_id = self.buffer.version_id();
         let generation_id = self.buffer.generation_id();
         let coord = self.buffer.cursor_coord();
-        let batch_id = format!("b_{}_{}", version_id, generation_id);
+        let batch_id = format!("b_{version_id}_{generation_id}");
         let token = self.cancel_registry.issue_token(generation_id);
 
         let left_ctx = self.buffer.left_context_window(128);
@@ -581,7 +581,7 @@ impl PrefixPilotEngine {
                 if !ins.is_empty() {
                     idx_counter += 1;
                     raw_candidates.push(Candidate {
-                        candidate_id: format!("c_{}", idx_counter),
+                        candidate_id: format!("c_{idx_counter}"),
                         kind: CandidateKind::WordCompletion,
                         primary_source: CandidateSource::PersonalVault,
                         replace_left_bytes: 0,
@@ -621,7 +621,7 @@ impl PrefixPilotEngine {
                 if !ins.is_empty() {
                     idx_counter += 1;
                     raw_candidates.push(Candidate {
-                        candidate_id: format!("c_{}", idx_counter),
+                        candidate_id: format!("c_{idx_counter}"),
                         kind: CandidateKind::WordCompletion,
                         primary_source: CandidateSource::CompactTrie,
                         replace_left_bytes: 0,
@@ -658,7 +658,7 @@ impl PrefixPilotEngine {
                 if !ins.is_empty() {
                     idx_counter += 1;
                     raw_candidates.push(Candidate {
-                        candidate_id: format!("c_{}", idx_counter),
+                        candidate_id: format!("c_{idx_counter}"),
                         kind: CandidateKind::WordCompletion,
                         primary_source: CandidateSource::NgramBaseline,
                         replace_left_bytes: 0,
@@ -702,7 +702,7 @@ impl PrefixPilotEngine {
                         let is_phrase = ins.contains(' ');
                         let ng_lp = self.ngram_baseline.score_next(prev2, prev1, &adapted_phrase) as f32;
                         raw_candidates.push(Candidate {
-                            candidate_id: format!("c_{}", idx_counter),
+                            candidate_id: format!("c_{idx_counter}"),
                             kind: if is_phrase {
                                 CandidateKind::PhraseCompletion
                             } else {
@@ -737,7 +737,7 @@ impl PrefixPilotEngine {
                                 idx_counter += 1;
                                 let w_ng = self.ngram_baseline.score_next(prev2, prev1, first_word) as f32;
                                 raw_candidates.push(Candidate {
-                                    candidate_id: format!("c_{}", idx_counter),
+                                    candidate_id: format!("c_{idx_counter}"),
                                     kind: CandidateKind::WordCompletion,
                                     primary_source: CandidateSource::SafeCorpus,
                                     replace_left_bytes: 0,
@@ -781,7 +781,7 @@ impl PrefixPilotEngine {
                 };
                 idx_counter += 1;
                 raw_candidates.push(Candidate {
-                    candidate_id: format!("c_{}", idx_counter),
+                    candidate_id: format!("c_{idx_counter}"),
                     kind,
                     primary_source: CandidateSource::ErrorModel,
                     replace_left_bytes: prefix.len(),
@@ -882,10 +882,10 @@ impl PrefixPilotEngine {
                     CandidateKind::WordCompletion
                 };
                 idx_counter += 1;
-                let full_disp = format!("{}{}", prefix, ins);
+                let full_disp = format!("{prefix}{ins}");
                 let ng_lp = self.ngram_baseline.score_next(prev2, prev1, &full_disp) as f32;
                 raw_candidates.push(Candidate {
-                    candidate_id: format!("c_{}", idx_counter),
+                    candidate_id: format!("c_{idx_counter}"),
                     kind,
                     primary_source: CandidateSource::CharSubwordLm,
                     replace_left_bytes: 0,
@@ -1029,7 +1029,7 @@ impl PrefixPilotEngine {
         let batch = self.active_batches.get(batch_id).cloned().ok_or_else(|| {
             PrefixPilotError::new(
                 ErrorCode::SupersededGeneration,
-                format!("batch '{}' is not active or was superseded", batch_id),
+                format!("batch '{batch_id}' is not active or was superseded"),
             )
         })?;
 
@@ -1051,7 +1051,7 @@ impl PrefixPilotEngine {
             .ok_or_else(|| {
                 PrefixPilotError::new(
                     ErrorCode::AttributionMismatch,
-                    format!("candidate '{}' not found in batch '{}'", candidate_id, batch_id),
+                    format!("candidate '{candidate_id}' not found in batch '{batch_id}'"),
                 )
             })?;
 

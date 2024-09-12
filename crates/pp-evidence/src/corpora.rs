@@ -32,7 +32,7 @@ pub fn build_frozen_corpus_manifest() -> CorpusManifest {
                           text: &str| {
         idx += 1;
         docs.push(CorpusDocument {
-            doc_id: format!("pp_doc_{:03}", idx),
+            doc_id: format!("pp_doc_{idx:03}"),
             author_id: author.to_string(),
             license: "CC0-1.0 / Project-Authored Synthetic Fixture".to_string(),
             permission_cleared: true,

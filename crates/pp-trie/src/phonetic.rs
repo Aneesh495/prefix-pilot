@@ -48,7 +48,7 @@ pub fn phonetic_skeleton(word: &str) -> String {
             'z' => 's',
             _ => ch,
         };
-        if out.chars().last() != Some(norm_ch) {
+        if !out.ends_with(norm_ch) {
             out.push(norm_ch);
         }
     }

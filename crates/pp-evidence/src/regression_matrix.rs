@@ -75,19 +75,19 @@ impl RegressionGateComparator {
             },
             RegressionGateCheck {
                 metric: "mean_fluency_mrr".into(),
-                observed: format!("{:.4}", fluency_mrr),
+                observed: format!("{fluency_mrr:.4}"),
                 limit: format!(">= {:.4}", thresholds.min_required_fluency_mrr),
                 passed: fluency_mrr >= thresholds.min_required_fluency_mrr,
             },
             RegressionGateCheck {
                 metric: "mean_reranker_mrr".into(),
-                observed: format!("{:.4}", reranker_mrr),
+                observed: format!("{reranker_mrr:.4}"),
                 limit: format!(">= {:.4}", thresholds.min_required_repair_mrr),
                 passed: reranker_mrr >= thresholds.min_required_repair_mrr,
             },
             RegressionGateCheck {
                 metric: "peak_heap_bytes".into(),
-                observed: format!("{} B", peak_heap_bytes),
+                observed: format!("{peak_heap_bytes} B"),
                 limit: format!("<= {} B", thresholds.max_allowed_peak_heap_bytes),
                 passed: peak_heap_bytes <= thresholds.max_allowed_peak_heap_bytes,
             },

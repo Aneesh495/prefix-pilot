@@ -251,7 +251,7 @@ impl IncrementalBuffer {
         if target_grapheme > max_g {
             return Err(PrefixPilotError::new(
                 ErrorCode::InvalidOffset,
-                format!("cursor_jump {} out of bounds (max {})", target_grapheme, max_g),
+                format!("cursor_jump {target_grapheme} out of bounds (max {max_g})"),
             ));
         }
         self.cursor_grapheme = target_grapheme;
@@ -272,8 +272,7 @@ impl IncrementalBuffer {
             return Err(PrefixPilotError::new(
                 ErrorCode::InvalidSpan,
                 format!(
-                    "selection ({}, {}) out of bounds (max {})",
-                    anchor_grapheme, focus_grapheme, max_g
+                    "selection ({anchor_grapheme}, {focus_grapheme}) out of bounds (max {max_g})"
                 ),
             ));
         }

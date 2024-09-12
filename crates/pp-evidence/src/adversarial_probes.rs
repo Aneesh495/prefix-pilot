@@ -130,7 +130,7 @@ pub fn run_adversarial_probes(cfg: &EngineConfig) -> Result<AdversarialSuiteRepo
             description: "Password/private field typing neither surfaces predictions nor leaks to vault".into(),
             passed,
             elapsed_us: t0.elapsed().as_micros() as u64,
-            details: format!("blocked={} absent_vault={}", blocked, absent_vault),
+            details: format!("blocked={blocked} absent_vault={absent_vault}"),
         });
     }
 
@@ -163,7 +163,7 @@ pub fn run_adversarial_probes(cfg: &EngineConfig) -> Result<AdversarialSuiteRepo
             description: "Terms learned under one origin_scope never leak into another origin_scope".into(),
             passed,
             elapsed_us: t0.elapsed().as_micros() as u64,
-            details: format!("cross_origin_leakage={}", leaked),
+            details: format!("cross_origin_leakage={leaked}"),
         });
     }
 

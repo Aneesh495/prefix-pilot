@@ -69,7 +69,7 @@ pub fn simulate_document_entry(
         if next_word_rem.is_empty() {
             continue;
         }
-        let target_full_word = format!("{}{}", cur_word, next_word_rem);
+        let target_full_word = format!("{cur_word}{next_word_rem}");
 
         // Score baselines on the exact same prefix
         queries += 1;

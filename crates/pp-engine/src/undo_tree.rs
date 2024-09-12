@@ -158,7 +158,7 @@ impl UndoTree {
         if !self.nodes.contains_key(&node_id) {
             return Err(PrefixPilotError::new(
                 ErrorCode::InvalidOffset,
-                format!("UndoTree node {} does not exist", node_id),
+                format!("UndoTree node {node_id} does not exist"),
             ));
         }
         self.current_id = node_id;

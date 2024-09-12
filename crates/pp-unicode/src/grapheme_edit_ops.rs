@@ -74,7 +74,7 @@ impl GraphemeEditOps {
         let clusters: Vec<&str> = text.graphemes(true).collect();
         let g1 = clusters[cur - 2];
         let g2 = clusters[cur - 1];
-        let swapped = format!("{}{}", g2, g1);
+        let swapped = format!("{g2}{g1}");
         buf.replace_grapheme_span(cur - 2, cur, &swapped)?;
         Ok(true)
     }

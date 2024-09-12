@@ -35,28 +35,28 @@ impl CorpusScrubber {
                     offset_byte: byte_cursor,
                     redacted_preview: "[REDACTED_KEY]".into(),
                 });
-                out_tokens.push(format!("[REDACTED_KEY]{}", ws));
+                out_tokens.push(format!("[REDACTED_KEY]{ws}"));
             } else if Self::looks_like_api_token(trimmed) {
                 findings.push(ScrubFinding {
                     kind: "api_token".into(),
                     offset_byte: byte_cursor,
                     redacted_preview: "[REDACTED_TOKEN]".into(),
                 });
-                out_tokens.push(format!("[REDACTED_TOKEN]{}", ws));
+                out_tokens.push(format!("[REDACTED_TOKEN]{ws}"));
             } else if Self::looks_like_email(trimmed) {
                 findings.push(ScrubFinding {
                     kind: "email_address".into(),
                     offset_byte: byte_cursor,
                     redacted_preview: "[REDACTED_EMAIL]".into(),
                 });
-                out_tokens.push(format!("[REDACTED_EMAIL]{}", ws));
+                out_tokens.push(format!("[REDACTED_EMAIL]{ws}"));
             } else if Self::looks_like_ssn(trimmed) {
                 findings.push(ScrubFinding {
                     kind: "ssn_pattern".into(),
                     offset_byte: byte_cursor,
                     redacted_preview: "[REDACTED_ID]".into(),
                 });
-                out_tokens.push(format!("[REDACTED_ID]{}", ws));
+                out_tokens.push(format!("[REDACTED_ID]{ws}"));
             } else {
                 out_tokens.push(chunk.to_string());
             }

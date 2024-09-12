@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod batch_api;
 pub mod desktop_bridge;
 pub mod desktop_client;

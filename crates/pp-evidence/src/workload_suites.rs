@@ -187,7 +187,7 @@ fn new_eng(
     language: LanguageTag,
 ) -> Result<PrefixPilotEngine> {
     let ctx = FieldContext {
-        origin_scope: format!("workload.{}", session_id),
+        origin_scope: format!("workload.{session_id}"),
         mode,
         language,
         ..Default::default()

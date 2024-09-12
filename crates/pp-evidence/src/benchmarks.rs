@@ -395,7 +395,7 @@ pub fn run_g02_training_and_eval(
         freq_baseline_mrr: freq_mrr_sum / q_den,
         ngram_baseline_mrr: ng_mrr_sum / q_den,
         prefix_pilot_sim_mrr: pp_mrr_sum / q_den,
-        observed_demo_savings_ratio: observed_demo_savings_ratio,
+        observed_demo_savings_ratio,
         simulated_test_savings_ratio: (sim_saved as f64) / sim_den,
         simulated_credited_graphemes: sim_saved,
         model_bundle_sha256,
@@ -613,14 +613,15 @@ pub fn run_g04_lifecycle_check(
     })
 }
 
+type DomainEvalAccumulator = (InputMode, LanguageTag, usize, f64, usize, usize);
+
 /// Runs G05 multilingual & domain evaluations plus error/uncertainty exposure.
 pub fn run_g05_multilingual_and_errors(
     cfg: &EngineConfig,
     manifest: &CorpusManifest,
     bundle: Option<&TrainedBundle>,
 ) -> Result<G05EvaluationReport> {
-    let mut grouped: BTreeMap<(String, String), (InputMode, LanguageTag, usize, f64, usize, usize)> =
-        BTreeMap::new();
+    let mut grouped: BTreeMap<(String, String), DomainEvalAccumulator> = BTreeMap::new();
     let policy = SimulatedPolicyConfig::default();
 
     for doc in manifest.documents.iter().filter(|d| d.split == "test" || d.split == "dev") {

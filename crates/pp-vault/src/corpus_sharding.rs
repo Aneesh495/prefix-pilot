@@ -76,7 +76,7 @@ impl ShardedCorpusReader {
             if curr.len() >= self.max_shard_bytes {
                 shard_idx += 1;
                 docs.push(CorpusDocument {
-                    doc_id: format!("{}_shard_{:03}", base_doc_id, shard_idx),
+                    doc_id: format!("{base_doc_id}_shard_{shard_idx:03}"),
                     author_id: author_id.to_string(),
                     license: license.to_string(),
                     permission_cleared: true,
@@ -92,7 +92,7 @@ impl ShardedCorpusReader {
         if !curr.trim().is_empty() {
             shard_idx += 1;
             docs.push(CorpusDocument {
-                doc_id: format!("{}_shard_{:03}", base_doc_id, shard_idx),
+                doc_id: format!("{base_doc_id}_shard_{shard_idx:03}"),
                 author_id: author_id.to_string(),
                 license: license.to_string(),
                 permission_cleared: true,

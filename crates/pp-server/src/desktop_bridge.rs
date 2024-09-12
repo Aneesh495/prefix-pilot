@@ -109,8 +109,7 @@ impl DesktopBridgeHandler {
                             code: Some(ErrorCode::ConfigVersionUnsupported),
                             degraded: false,
                             message: format!(
-                                "unsupported desktop protocol '{}', expected '{}'",
-                                protocol_version, DESKTOP_PROTOCOL_VERSION
+                                "unsupported desktop protocol '{protocol_version}', expected '{DESKTOP_PROTOCOL_VERSION}'"
                             ),
                             detail: None,
                         },
@@ -272,13 +271,13 @@ impl DesktopBridgeHandler {
                         ok: false,
                         code: Some(ErrorCode::TraceInvalid),
                         degraded: false,
-                        message: format!("malformed desktop request: {}", e),
+                        message: format!("malformed desktop request: {e}"),
                         detail: None,
                     },
                 },
             };
             let encoded = serde_json::to_string(&resp)?;
-            writeln!(out, "{}", encoded)?;
+            writeln!(out, "{encoded}")?;
             out.flush()?;
         }
         Ok(())
@@ -316,7 +315,7 @@ impl DesktopBridgeHandler {
                             },
                         };
                         let encoded = serde_json::to_string(&resp)?;
-                        writeln!(writer, "{}", encoded)?;
+                        writeln!(writer, "{encoded}")?;
                         writer.flush()?;
                     }
                 }

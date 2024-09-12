@@ -38,7 +38,7 @@ pub fn execute_probe_attention(text: &str) -> Result<()> {
         .map(|&tid| {
             let b = tok.token_bytes(tid);
             if b.is_empty() {
-                format!("<{}>", tid)
+                format!("<{tid}>")
             } else {
                 String::from_utf8_lossy(b).to_string()
             }

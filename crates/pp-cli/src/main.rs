@@ -652,7 +652,7 @@ fn run() -> Result<()> {
 
             write_evidence_bundle(
                 &evidence_dir,
-                &format!("release-{}", tag),
+                &format!("release-{tag}"),
                 &source_revision,
                 &cfg,
                 &manifest,
@@ -837,7 +837,7 @@ fn run() -> Result<()> {
     Ok(())
 }
 
-fn ensure_manifest(data_dir: &PathBuf) -> Result<pp_evidence::CorpusManifest> {
+fn ensure_manifest(data_dir: &std::path::Path) -> Result<pp_evidence::CorpusManifest> {
     if data_dir.join("corpus_manifest.json").exists() {
         load_corpus_manifest(data_dir)
     } else {

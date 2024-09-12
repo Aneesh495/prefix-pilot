@@ -42,7 +42,7 @@ pub fn audit_tokenizer(
         let g_len = IncrementalBuffer::count_graphemes(txt).max(1);
         let byte_fallback_tokens = ids
             .iter()
-            .filter(|&&id| id >= BYTE_BASE_OFFSET && id < MERGE_BASE_OFFSET)
+            .filter(|&&id| (BYTE_BASE_OFFSET..MERGE_BASE_OFFSET).contains(&id))
             .count();
         let bpe_merged_tokens = ids.iter().filter(|&&id| id >= MERGE_BASE_OFFSET).count();
 

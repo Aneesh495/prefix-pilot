@@ -47,13 +47,13 @@ impl WorkspaceSessionManager {
         if self.tabs.contains_key(tab_id) {
             return Err(PrefixPilotError::new(
                 ErrorCode::ConfigInvalid,
-                format!("tab '{}' already exists", tab_id),
+                format!("tab '{tab_id}' already exists"),
             ));
         }
         let engine = PrefixPilotEngine::new(
             self.config.clone(),
             context,
-            format!("ws_{}", tab_id),
+            format!("ws_{tab_id}"),
             source_kind,
         )?;
         self.tabs.insert(tab_id.to_string(), engine);
@@ -65,7 +65,7 @@ impl WorkspaceSessionManager {
         if !self.tabs.contains_key(tab_id) {
             return Err(PrefixPilotError::new(
                 ErrorCode::VaultScopeMissing,
-                format!("tab '{}' not found", tab_id),
+                format!("tab '{tab_id}' not found"),
             ));
         }
         // Supersede pending generations on the outgoing tab before switching focus
@@ -87,7 +87,7 @@ impl WorkspaceSessionManager {
         if self.tabs.remove(tab_id).is_none() {
             return Err(PrefixPilotError::new(
                 ErrorCode::VaultScopeMissing,
-                format!("tab '{}' not found", tab_id),
+                format!("tab '{tab_id}' not found"),
             ));
         }
         if self.active_tab_id == tab_id {

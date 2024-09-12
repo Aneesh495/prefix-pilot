@@ -160,10 +160,10 @@ pub fn run_http_server(
         last_batch: None,
     }));
 
-    let addr = format!("127.0.0.1:{}", port);
+    let addr = format!("127.0.0.1:{port}");
     let server = Server::http(&addr)
         .map_err(|e| pp_types::PrefixPilotError::new(pp_types::ErrorCode::IoFailure, e.to_string()))?;
-    println!("Prefix Pilot UI & API server listening at http://{}", addr);
+    println!("Prefix Pilot UI & API server listening at http://{addr}");
 
     for mut req in server.incoming_requests() {
         let path = req.url().split('?').next().unwrap_or("/").to_string();
@@ -253,7 +253,7 @@ fn handle_api(
                 }
                 "undo" => st.engine.undo().map(|_| ()),
                 "redo" => st.engine.redo().map(|_| ()),
-                other => return json_err(400, &format!("unknown edit kind '{}'", other)),
+                other => return json_err(400, &format!("unknown edit kind '{other}'")),
             };
             if let Err(e) = op_res {
                 return json_err(400, &e.message);

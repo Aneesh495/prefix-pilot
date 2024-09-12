@@ -34,6 +34,7 @@ pub struct ChunkedRope {
 }
 
 impl ChunkedRope {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(text: &str) -> Self {
         if text.is_empty() {
             return Self::default();

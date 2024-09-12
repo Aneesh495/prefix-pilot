@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
 pub mod cancel;
 pub mod code_context;
 pub mod completion_ranker_ext;

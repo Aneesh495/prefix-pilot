@@ -68,7 +68,7 @@ impl MorphologyExpander {
         rules
             .iter()
             .map(|(suf, tag)| InflectionCandidate {
-                surface: format!("{}{}", stem, suf),
+                surface: format!("{stem}{suf}"),
                 stem: stem.to_string(),
                 rule_tag: (*tag).to_string(),
             })

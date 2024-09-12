@@ -400,13 +400,13 @@ impl TraceReplayer {
         for ptok in &private_typed_tokens {
             if vault.contains_term_anywhere(ptok) {
                 private_leakages += 1;
-                failure_reasons.push(format!("Private token '{}' persisted in vault", ptok));
+                failure_reasons.push(format!("Private token '{ptok}' persisted in vault"));
             }
         }
         for purged in &purged_terms {
             if vault.contains_term_anywhere(purged) {
                 post_purge_residues += 1;
-                failure_reasons.push(format!("Purged term '{}' still present in vault", purged));
+                failure_reasons.push(format!("Purged term '{purged}' still present in vault"));
             }
         }
 

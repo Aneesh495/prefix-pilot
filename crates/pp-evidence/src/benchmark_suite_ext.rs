@@ -157,7 +157,7 @@ pub fn run_extended_benchmarks(
     let mut false_pos = 0usize;
     let t0 = Instant::now();
     for i in 0..oov_probes {
-        let probe = format!("nonexistent_probe_xyz_{}", i);
+        let probe = format!("nonexistent_probe_xyz_{i}");
         if bloom.probably_contains(&probe) {
             false_pos += 1;
         }

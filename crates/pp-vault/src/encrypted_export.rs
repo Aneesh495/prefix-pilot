@@ -25,7 +25,7 @@ impl VaultExportCodec {
                 "export passphrase must be at least 6 characters",
             ));
         }
-        let tmp = std::env::temp_dir().join(format!("pp_seal_{}.json", nonce_seed));
+        let tmp = std::env::temp_dir().join(format!("pp_seal_{nonce_seed}.json"));
         let _ = vault.save_atomic(&tmp)?;
         let plaintext = std::fs::read(&tmp)?;
         let _ = std::fs::remove_file(&tmp);
@@ -86,7 +86,7 @@ fn derive_keystream(passphrase: &str, nonce: &str, len: usize) -> Vec<u8> {
     let mut stream = Vec::with_capacity(len);
     let mut counter = 0u64;
     while stream.len() < len {
-        let block_hex = sha256_hex(format!("enc|{}|{}|{}", passphrase, nonce, counter).as_bytes());
+        let block_hex = sha256_hex(format!("enc|{passphrase}|{nonce}|{counter}").as_bytes());
         if let Ok(bytes) = hex_decode(&block_hex) {
             stream.extend_from_slice(&bytes);
         }
@@ -98,7 +98,7 @@ fn derive_keystream(passphrase: &str, nonce: &str, len: usize) -> Vec<u8> {
 
 fn compute_mac(passphrase: &str, nonce: &str, ciphertext: &[u8]) -> String {
     let ct_hash = sha256_hex(ciphertext);
-    sha256_hex(format!("mac|{}|{}|{}", passphrase, nonce, ct_hash).as_bytes())
+    sha256_hex(format!("mac|{passphrase}|{nonce}|{ct_hash}").as_bytes())
 }
 
 fn hex_encode(bytes: &[u8]) -> String {

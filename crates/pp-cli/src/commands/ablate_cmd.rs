@@ -28,7 +28,7 @@ pub fn execute_ablate(data_dir: &Path, out_path: Option<&Path>, steps: usize) ->
         }
         fs::write(p, &json)?;
     }
-    println!("{}", json);
+    println!("{json}");
     Ok(())
 }
 

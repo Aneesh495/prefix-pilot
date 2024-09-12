@@ -26,8 +26,7 @@ impl SchemaAuditor {
             return Err(PrefixPilotError::new(
                 ErrorCode::ConfigVersionUnsupported,
                 format!(
-                    "config schema_version '{}' does not match '{}'",
-                    version, CONFIG_SCHEMA_VERSION
+                    "config schema_version '{version}' does not match '{CONFIG_SCHEMA_VERSION}'"
                 ),
             ));
         }

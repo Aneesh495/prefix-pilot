@@ -162,7 +162,7 @@ pub fn run_unicode_oracle(num_streams: usize, seed: u64) -> Result<UnicodeOracle
     if invariant_failures > 0 {
         return Err(PrefixPilotError::new(
             ErrorCode::OracleMismatch,
-            format!("Unicode oracle detected {} invariant failures", invariant_failures),
+            format!("Unicode oracle detected {invariant_failures} invariant failures"),
         ));
     }
 
