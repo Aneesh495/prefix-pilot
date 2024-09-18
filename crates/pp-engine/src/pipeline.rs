@@ -438,9 +438,9 @@ impl PrefixPilotEngine {
                     None
                 };
                 let ts_sec = self.now_ts_ms / 1000;
+                // Strictly isolate user-typed terms inside the origin-scoped vault so they
+                // never leak across scopes or bypass selective purge.
                 let _ = self.vault.learn_term(&self.context, clean, prev, ts_sec, 1.0);
-                self.trie.insert(clean, 1, ts_sec, self.context.mode, self.context.language);
-                self.lexicon_bloom.insert(&clean.to_lowercase());
             }
         }
     }

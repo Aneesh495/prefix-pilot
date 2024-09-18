@@ -44,13 +44,14 @@ pub fn classify_char_bidi(ch: char) -> BidiClass {
     if ch.is_ascii_digit() || (0x0660..=0x0669).contains(&cp) || (0x06F0..=0x06F9).contains(&cp) {
         return BidiClass::WeakNumber;
     }
-    // Hebrew, Arabic, Syriac, Thaana, NKo, Arabic Presentation Forms
+    // Hebrew, Arabic, Syriac, Thaana, NKo, Arabic Presentation Forms, plus explicit RLM/RLE/RLO/RLI
     if (0x0590..=0x05FF).contains(&cp)
         || (0x0600..=0x06FF).contains(&cp)
         || (0x0750..=0x077F).contains(&cp)
         || (0x08A0..=0x08FF).contains(&cp)
         || (0xFB50..=0xFDFF).contains(&cp)
         || (0xFE70..=0xFEFF).contains(&cp)
+        || matches!(cp, 0x200F | 0x202B | 0x202E | 0x2067)
     {
         return BidiClass::StrongRtl;
     }
