@@ -1,3 +1,5 @@
+#![allow(unknown_lints, clippy::needless_range_loop, clippy::too_many_arguments, clippy::manual_is_multiple_of)]
+
 mod commands;
 
 use clap::{Parser, Subcommand};

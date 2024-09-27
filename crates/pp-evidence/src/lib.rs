@@ -1,4 +1,4 @@
-#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+#![allow(unknown_lints, clippy::needless_range_loop, clippy::too_many_arguments, clippy::manual_is_multiple_of)]
 
 pub mod adversarial_probes;
 pub mod architecture_ablation;

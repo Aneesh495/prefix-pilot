@@ -1,3 +1,5 @@
+#![allow(unknown_lints, clippy::needless_range_loop, clippy::too_many_arguments, clippy::manual_is_multiple_of)]
+
 pub mod bidi;
 pub mod buffer;
 pub mod case_folding;
