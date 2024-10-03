@@ -3,9 +3,10 @@ use unicode_segmentation::UnicodeSegmentation;
 
 /// Lifecycle state for Input Method Editor (IME) composition (Japanese, Chinese,
 /// Korean Hangul, accented dead-key sequences).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ImePhase {
+    #[default]
     Idle,
     Composing {
         anchor_grapheme: usize,
@@ -15,12 +16,6 @@ pub enum ImePhase {
         started_ts_ms: u64,
         update_count: u32,
     },
-}
-
-impl Default for ImePhase {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// Manages IME composition updates, clause splits, delayed commits, and

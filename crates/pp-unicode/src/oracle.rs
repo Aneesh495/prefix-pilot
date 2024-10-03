@@ -200,8 +200,5 @@ fn verify_buffer_invariants(buf: &mut IncrementalBuffer) -> bool {
     }
     // Verify snap_utf16_floor never lands inside a surrogate pair or combining cluster
     let snapped = fresh.snap_utf16_floor(coord.utf16);
-    if snapped.grapheme != coord.grapheme || snapped.byte != coord.byte {
-        return false;
-    }
-    true
+    snapped.grapheme == coord.grapheme && snapped.byte == coord.byte
 }
