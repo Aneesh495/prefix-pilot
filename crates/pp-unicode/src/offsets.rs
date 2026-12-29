@@ -1,6 +1,6 @@
 use pp_types::{ErrorCode, PrefixPilotError, Result};
 use serde::{Deserialize, Serialize};
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 /// Coordinate representation for a single cursor or boundary point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -21,6 +21,36 @@ pub struct OffsetIndex {
     grapheme_to_utf16: Vec<usize>,
     /// Unicode scalar count at each grapheme boundary.
     grapheme_to_scalar: Vec<usize>,
+}
+
+fn shifted(value: usize, removed: usize, inserted: usize) -> Option<usize> {
+    value.checked_sub(removed)?.checked_add(inserted)
+}
+
+fn shift_and_splice(
+    values: &mut Vec<usize>,
+    left: usize,
+    right: usize,
+    middle: Vec<usize>,
+    removed: usize,
+    inserted: usize,
+) -> bool {
+    // Shift retained entries in-place, then replace the affected window.
+    // This avoids allocating a second copy of the entire tail for each axis.
+    for value in &mut values[right + 1..] {
+        let Some(next) = shifted(*value, removed, inserted) else {
+            return false;
+        };
+        *value = next;
+    }
+    drop(values.splice(left + 1..right + 1, middle));
+    true
+}
+
+fn full_boundary(text: &str, byte: usize) -> bool {
+    byte <= text.len()
+        && text.is_char_boundary(byte)
+        && matches!(GraphemeCursor::new(byte, text.len(), true).is_boundary(text, 0), Ok(true))
 }
 
 impl OffsetIndex {
@@ -156,10 +186,28 @@ impl OffsetIndex {
             *self = Self::build(new_text);
             return;
         }
-        let old_end_byte = start_byte + removed_bytes;
-        let new_end_byte = start_byte + inserted_bytes;
+        let (Some(old_end_byte), Some(new_end_byte)) = (
+            start_byte.checked_add(removed_bytes),
+            start_byte.checked_add(inserted_bytes),
+        ) else {
+            *self = Self::build(new_text);
+            return;
+        };
+        // Undo can remove a byte span that now lies inside a fused grapheme
+        // (e.g. CR inserted before LF). Metadata not describing a complete
+        // old-grapheme replacement must take the exact whole-text path.
+        if old_end_byte > self.byte_len()
+            || !self.is_grapheme_boundary_byte(start_byte)
+            || !self.is_grapheme_boundary_byte(old_end_byte)
+            || shifted(self.byte_len(), removed_bytes, inserted_bytes) != Some(new_text.len())
+            || !new_text.is_char_boundary(start_byte)
+            || !new_text.is_char_boundary(new_end_byte)
+        {
+            *self = Self::build(new_text);
+            return;
+        }
 
-        // Anchor left on an ASCII whitespace/newline boundary before `start_byte` (guaranteed UAX #29 break)
+        // Find a candidate ASCII whitespace/newline reset before `start_byte`; verify the full-text boundary below
         let left_g_guess = self.snap_byte_floor(start_byte).grapheme.saturating_sub(4);
         let mut left_g = left_g_guess;
         while left_g > 0 {
@@ -169,6 +217,8 @@ impl OffsetIndex {
             }
             left_g -= 1;
             if left_g_guess - left_g > 64 {
+                // Without a proven reset anchor, use beginning of text.
+                left_g = 0;
                 break;
             }
         }
@@ -177,10 +227,12 @@ impl OffsetIndex {
         // Anchor right on an ASCII whitespace/newline boundary after `old_end_byte`
         let max_g = self.grapheme_len();
         let mut right_g = self.snap_byte_floor(old_end_byte).grapheme.saturating_add(4).min(max_g);
-        let delta_bytes_signed = inserted_bytes as isize - removed_bytes as isize;
         while right_g < max_g {
             let old_b = self.grapheme_to_byte[right_g];
-            let new_b = (old_b as isize + delta_bytes_signed) as usize;
+            let Some(new_b) = shifted(old_b, removed_bytes, inserted_bytes) else {
+                *self = Self::build(new_text);
+                return;
+            };
             if new_b >= new_end_byte
                 && new_b <= new_text.len()
                 && new_b > 0
@@ -194,9 +246,15 @@ impl OffsetIndex {
             }
         }
         let anchor_right_old_byte = self.grapheme_to_byte[right_g];
-        let anchor_right_new_byte = (anchor_right_old_byte as isize + delta_bytes_signed) as usize;
+        let Some(anchor_right_new_byte) = shifted(anchor_right_old_byte, removed_bytes, inserted_bytes) else {
+            *self = Self::build(new_text);
+            return;
+        };
 
-        if anchor_left_byte > anchor_right_new_byte || anchor_right_new_byte > new_text.len() {
+        if anchor_left_byte > anchor_right_new_byte
+            || !full_boundary(new_text, anchor_left_byte)
+            || !full_boundary(new_text, anchor_right_new_byte)
+        {
             *self = Self::build(new_text);
             return;
         }
@@ -228,34 +286,12 @@ impl OffsetIndex {
 
         let new_span_u16 = u16_acc - base_u16;
         let new_span_sc = sc_acc - base_sc;
-        let delta_u16_signed = new_span_u16 as isize - old_span_u16 as isize;
-        let delta_sc_signed = new_span_sc as isize - old_span_sc as isize;
-
-        let mut tail_bytes: Vec<usize> = self.grapheme_to_byte[right_g + 1..]
-            .iter()
-            .map(|&v| (v as isize + delta_bytes_signed) as usize)
-            .collect();
-        let mut tail_u16: Vec<usize> = self.grapheme_to_utf16[right_g + 1..]
-            .iter()
-            .map(|&v| (v as isize + delta_u16_signed) as usize)
-            .collect();
-        let mut tail_sc: Vec<usize> = self.grapheme_to_scalar[right_g + 1..]
-            .iter()
-            .map(|&v| (v as isize + delta_sc_signed) as usize)
-            .collect();
-
-        self.grapheme_to_byte.truncate(left_g + 1);
-        self.grapheme_to_utf16.truncate(left_g + 1);
-        self.grapheme_to_scalar.truncate(left_g + 1);
-
-        self.grapheme_to_byte.extend(mid_bytes);
-        self.grapheme_to_byte.append(&mut tail_bytes);
-
-        self.grapheme_to_utf16.extend(mid_u16);
-        self.grapheme_to_utf16.append(&mut tail_u16);
-
-        self.grapheme_to_scalar.extend(mid_sc);
-        self.grapheme_to_scalar.append(&mut tail_sc);
+        if !shift_and_splice(&mut self.grapheme_to_byte, left_g, right_g, mid_bytes, removed_bytes, inserted_bytes)
+            || !shift_and_splice(&mut self.grapheme_to_utf16, left_g, right_g, mid_u16, old_span_u16, new_span_u16)
+            || !shift_and_splice(&mut self.grapheme_to_scalar, left_g, right_g, mid_sc, old_span_sc, new_span_sc)
+        {
+            *self = Self::build(new_text);
+        }
     }
 }
 
