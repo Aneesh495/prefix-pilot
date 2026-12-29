@@ -102,6 +102,12 @@ enum Commands {
         #[arg(long, default_value = "evidence/bench")]
         out_dir: PathBuf,
     },
+    /// Measures fixed synthetic editor edits, or verifies a prior receipt.
+    EditBench {
+        /// Recheck deterministic fields and timing summaries from a saved report.
+        #[arg(long)]
+        verify_report: Option<PathBuf>,
+    },
     /// Executes the full G01-G06 acceptance campaign and writes a hashed evidence bundle.
     Acceptance {
         #[arg(long, default_value = "data/bootstrap")]
@@ -470,6 +476,24 @@ fn run() -> Result<()> {
                 serde_json::to_vec_pretty(&report)?,
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Commands::EditBench { verify_report } => {
+            use pp_unicode::edit_benchmark::{
+                run_synthetic_edit_benchmark, verify_synthetic_edit_report, EditBenchmarkReport,
+            };
+            if let Some(path) = verify_report {
+                if fs::metadata(&path)?.len() > 1_048_576 {
+                    return Err(pp_types::PrefixPilotError::new(
+                        pp_types::ErrorCode::ResourceLimitExceeded,
+                        "synthetic edit report exceeds 1 MiB".to_string(),
+                    ));
+                }
+                let report: EditBenchmarkReport = serde_json::from_slice(&fs::read(path)?)?;
+                verify_synthetic_edit_report(&report)?;
+                println!("verified synthetic editor receipts and timing summaries");
+            } else {
+                println!("{}", serde_json::to_string_pretty(&run_synthetic_edit_benchmark()?)?);
+            }
         }
         Commands::Acceptance {
             data_dir,

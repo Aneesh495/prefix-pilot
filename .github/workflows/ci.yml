@@ -46,6 +46,21 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace --release
+      - name: Measure and verify synthetic editor edits outside the checkout
+        run: |
+          cargo build --locked --release -p pp-cli
+          runner="$PWD/target/release/prefix-pilot"
+          work="$(mktemp -d)"
+          cd "$work"
+          "$runner" edit-bench > "$RUNNER_TEMP/synthetic-edit-bench.json"
+          "$runner" edit-bench --verify-report "$RUNNER_TEMP/synthetic-edit-bench.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([(r["evidence"]["fixture"],r["evidence"]["position"],r["edit"]["p50_ns"],r["edit"]["p95_ns"],r["full_index_rebuild"]["p50_ns"],r["evidence"]["coordinates_checked"]) for r in d["rows"]]); d["rows"][0]["evidence"]["edits"] += 1; json.dump(d,open("altered.json","w"))' "$RUNNER_TEMP/synthetic-edit-bench.json"
+          if "$runner" edit-bench --verify-report altered.json; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-editor-edit-benchmark
+          path: ${{ runner.temp }}/synthetic-edit-bench.json
+          if-no-files-found: error
       - name: Run acceptance verification and negative controls
         run: |
           cargo run --release -p pp-cli -- bootstrap --out-dir data/bootstrap
