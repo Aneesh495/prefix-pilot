@@ -258,3 +258,88 @@ impl OffsetIndex {
         self.grapheme_to_scalar.append(&mut tail_sc);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::IncrementalBuffer;
+
+    fn exact_index(actual: &OffsetIndex, text: &str) {
+        let expected = OffsetIndex::build(text);
+        assert_eq!(actual.grapheme_to_byte, expected.grapheme_to_byte);
+        assert_eq!(actual.grapheme_to_utf16, expected.grapheme_to_utf16);
+        assert_eq!(actual.grapheme_to_scalar, expected.grapheme_to_scalar);
+    }
+
+    #[test]
+    fn incremental_offset_rebuilds_inconsistent_edit_metadata() {
+        let mut text = "a ".repeat(3000);
+        let mut index = OffsetIndex::build(&text);
+        text.push_str("suffix");
+        index.patch_after_replace(&text, 10, 0, 0);
+        exact_index(&index, &text);
+    }
+
+    #[test]
+    fn incremental_buffer_long_edit_undo_redo_matches_whole_text() {
+        let initial = "alpha e\u{0301} 👩\u{200d}🔬 🇦🇧\r\n".repeat(9000);
+        let mut buffer = IncrementalBuffer::new(initial.clone(), initial.len() + 4096).unwrap();
+        assert!(buffer.grapheme_len() > 100_000);
+        let replacements = ["x", "", "\r\n", "\u{0301}", "👨\u{200d}", "🇨", " abc ", "🧩"];
+        let mut state = 9u64;
+        for step in 0..48 {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let len = buffer.grapheme_len();
+            let start = (state as usize) % (len + 1);
+            let end = (start + (step % 4)).min(len);
+            buffer.replace_grapheme_span(start, end, replacements[step % replacements.len()]).unwrap();
+            let edited = buffer.text().to_owned();
+            exact_index(buffer.offset_index(), &edited);
+            if step % 4 == 0 {
+                buffer.undo().unwrap();
+                let undone = buffer.text().to_owned();
+                exact_index(buffer.offset_index(), &undone);
+                buffer.redo().unwrap();
+                assert_eq!(buffer.text(), edited);
+                exact_index(buffer.offset_index(), &edited);
+            }
+        }
+    }
+
+    #[test]
+    fn incremental_buffer_undo_inside_fused_crlf_and_zwj_graphemes() {
+        let initial = "a ".repeat(3000) + "\n👩" + &"b".repeat(3000);
+        let mut buffer = IncrementalBuffer::new(initial.clone(), initial.len() + 100).unwrap();
+        buffer.cursor_jump(6000).unwrap();
+        buffer.insert("\r").unwrap();
+        let edited = buffer.text().to_owned();
+        exact_index(buffer.offset_index(), &edited);
+        buffer.undo().unwrap();
+        assert_eq!(buffer.text(), initial);
+        exact_index(buffer.offset_index(), &initial);
+        buffer.redo().unwrap();
+        assert_eq!(buffer.text(), edited);
+        exact_index(buffer.offset_index(), &edited);
+
+        buffer.cursor_jump(6001).unwrap();
+        buffer.insert("👨\u{200d}").unwrap();
+        let joined = buffer.text().to_owned();
+        exact_index(buffer.offset_index(), &joined);
+        buffer.undo().unwrap();
+        assert_eq!(buffer.text(), edited);
+        exact_index(buffer.offset_index(), &edited);
+        buffer.redo().unwrap();
+        assert_eq!(buffer.text(), joined);
+        exact_index(buffer.offset_index(), &joined);
+    }
+
+    #[test]
+    fn incremental_offsets_handle_unanchored_regional_indicator_runs() {
+        let mut text = "🇦".repeat(12_000) + "!";
+        let mut index = OffsetIndex::build(&text);
+        let (start, _) = index.grapheme_byte_range(3000, 3000).unwrap();
+        text.insert_str(start, "🇨");
+        index.patch_after_replace(&text, start, 0, "🇨".len());
+        exact_index(&index, &text);
+    }
+}

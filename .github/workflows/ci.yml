@@ -40,6 +40,8 @@ jobs:
           npm run build
       - name: Run named native rope seam regressions
         run: cargo test -p pp-unicode --release rope_chunked
+      - name: Run native incremental offset differential controls
+        run: cargo test -p pp-unicode --release offsets::tests
       - name: Clippy and Rust workspace tests
         run: |
           cargo clippy --workspace --all-targets -- -D warnings
