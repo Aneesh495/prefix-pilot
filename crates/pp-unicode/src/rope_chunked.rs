@@ -172,3 +172,56 @@ impl ChunkedRope {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn compare_flat(rope: &ChunkedRope, expected: &str, seam: usize) {
+        let graphemes: Vec<&str> = expected.graphemes(true).collect();
+        assert_eq!(rope.to_flat_string(), expected);
+        assert_eq!(rope.len_bytes(), expected.len());
+        assert_eq!(rope.len_utf16(), expected.encode_utf16().count());
+        assert_eq!(rope.len_graphemes(), graphemes.len());
+        for start in seam.saturating_sub(4)..(seam + 5).min(graphemes.len()) {
+            let end = (start + 3).min(graphemes.len());
+            assert_eq!(
+                rope.slice_grapheme_window(start, end),
+                graphemes[start..end].concat()
+            );
+        }
+    }
+
+    fn check_insert(mut text: String, at: usize, inserted: &str) {
+        let mut rope = ChunkedRope::from_str(&text);
+        let byte = text.grapheme_indices(true).nth(at).map_or(text.len(), |(b, _)| b);
+        text.insert_str(byte, inserted);
+        rope.insert_at_grapheme(at, inserted).unwrap();
+        compare_flat(&rope, &text, at);
+    }
+
+    #[test]
+    fn rope_preserves_crlf_across_chunk_seams() {
+        let text = "a".repeat(2049) + "\n" + &"b".repeat(3000);
+        check_insert(text, 2049, "\r");
+    }
+
+    #[test]
+    fn rope_preserves_combining_zwj_and_regional_indicator_seams() {
+        check_insert("a".repeat(2048) + "\n\u{0301}" + &"b".repeat(3000), 2049, "e");
+        check_insert("a".repeat(2049) + "👩" + &"b".repeat(3000), 2049, "👨\u{200d}");
+        check_insert("a".repeat(2049) + &"🇦".repeat(2048) + "!", 2049, "🇧");
+    }
+
+    #[test]
+    fn rope_insert_keeps_large_clusters_atomic() {
+        let text = "a".repeat(2048) + "e" + &"\u{0301}".repeat(3000) + "!";
+        let mut rope = ChunkedRope::from_str(&text);
+        compare_flat(&rope, &text, 2048);
+        rope.insert_at_grapheme(2049, "x").unwrap();
+        let mut expected = text;
+        let end = expected.grapheme_indices(true).nth(2049).unwrap().0;
+        expected.insert(end, 'x');
+        compare_flat(&rope, &expected, 2049);
+    }
+}
