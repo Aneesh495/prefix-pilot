@@ -1,0 +1,25 @@
+[package]
+name = "prefix-pilot-browser"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pp-unicode = { path = "../../crates/pp-unicode" }
+pp-trie = { path = "../../crates/pp-trie" }
+pp-types = { path = "../../crates/pp-types" }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen = "=0.2.105"
+
+[profile.release]
+lto = "thin"
+opt-level = 3
