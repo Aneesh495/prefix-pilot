@@ -41,26 +41,34 @@ impl ChunkedRope {
         }
         let mut rope = Self::default();
         let mut start = 0usize;
-        while start < text.len() {
-            let mut end = (start + TARGET_CHUNK_BYTES).min(text.len());
-            while end < text.len() && !text.is_char_boundary(end) {
-                end += 1;
+        // Segment the complete text once. A chunk seam is always a real
+        // extended grapheme boundary, including long clusters and RI runs.
+        for (byte, cluster) in text.grapheme_indices(true) {
+            let end = byte + cluster.len();
+            if end - start >= TARGET_CHUNK_BYTES {
+                rope.push_chunk(&text[start..end]);
+                start = end;
             }
-            // Extend to nearest grapheme boundary
-            for (rel, g) in text[start..].grapheme_indices(true) {
-                if start + rel >= end {
-                    end = start + rel + g.len();
-                    break;
-                }
-            }
-            let chunk = RopeChunk::new(text[start..end].to_string());
-            rope.total_bytes += chunk.text.len();
-            rope.total_graphemes += chunk.graphemes;
-            rope.total_utf16 += chunk.utf16_units;
-            rope.chunks.push(chunk);
-            start = end;
+        }
+        if start < text.len() {
+            rope.push_chunk(&text[start..]);
         }
         rope
+    }
+
+    fn push_chunk(&mut self, text: &str) {
+        let chunk = RopeChunk::new(text.to_owned());
+        self.total_bytes += chunk.text.len();
+        self.total_graphemes += chunk.graphemes;
+        self.total_utf16 += chunk.utf16_units;
+        self.chunks.push(chunk);
+    }
+
+    fn rebuild_after_insert(&mut self, chunk: usize, byte: usize, inserted: &str) {
+        let absolute = self.chunks[..chunk].iter().map(|c| c.text.len()).sum::<usize>() + byte;
+        let mut flat = self.to_flat_string();
+        flat.insert_str(absolute, inserted);
+        *self = Self::from_str(&flat);
     }
 
     pub fn chunk_count(&self) -> usize {
@@ -97,6 +105,9 @@ impl ChunkedRope {
                 ),
             ));
         }
+        if inserted.is_empty() {
+            return Ok(());
+        }
         if self.chunks.is_empty() {
             *self = Self::from_str(inserted);
             return Ok(());
@@ -121,8 +132,30 @@ impl ChunkedRope {
                 break;
             }
         }
+        // Arbitrary Unicode can link across a seam and regional-indicator
+        // parity can change an entire run. A conservative global fallback
+        // keeps exact segmentation whenever local context is not provable.
+        // Pure ASCII neighboring chunks cannot carry that context; CRLF is
+        // their only multi-scalar cluster and both seams are checked below.
+        let left = target_c.checked_sub(1).and_then(|i| self.chunks.get(i));
+        let right = self.chunks.get(target_c + 1);
+        if !inserted.is_ascii()
+            || !old_chunk.text.is_ascii()
+            || !left.is_none_or(|chunk| chunk.text.is_ascii())
+            || !right.is_none_or(|chunk| chunk.text.is_ascii())
+        {
+            self.rebuild_after_insert(target_c, byte_off, inserted);
+            return Ok(());
+        }
+
         let mut next_text = old_chunk.text.clone();
         next_text.insert_str(byte_off, inserted);
+        if (left.is_some_and(|chunk| chunk.text.ends_with('\r')) && next_text.starts_with('\n'))
+            || (next_text.ends_with('\r') && right.is_some_and(|chunk| chunk.text.starts_with('\n')))
+        {
+            self.rebuild_after_insert(target_c, byte_off, inserted);
+            return Ok(());
+        }
 
         self.total_bytes -= old_chunk.text.len();
         self.total_graphemes -= old_chunk.graphemes;
@@ -170,5 +203,71 @@ impl ChunkedRope {
             acc_g = c_end;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn compare_flat(rope: &ChunkedRope, expected: &str, seam: usize) {
+        let graphemes: Vec<&str> = expected.graphemes(true).collect();
+        assert_eq!(rope.to_flat_string(), expected);
+        assert_eq!(rope.len_bytes(), expected.len());
+        assert_eq!(rope.len_utf16(), expected.encode_utf16().count());
+        assert_eq!(rope.len_graphemes(), graphemes.len());
+        for start in seam.saturating_sub(4)..(seam + 5).min(graphemes.len()) {
+            let end = (start + 3).min(graphemes.len());
+            assert_eq!(
+                rope.slice_grapheme_window(start, end),
+                graphemes[start..end].concat()
+            );
+        }
+    }
+
+    fn check_insert(mut text: String, at: usize, inserted: &str) {
+        let mut rope = ChunkedRope::from_str(&text);
+        let byte = text.grapheme_indices(true).nth(at).map_or(text.len(), |(b, _)| b);
+        text.insert_str(byte, inserted);
+        rope.insert_at_grapheme(at, inserted).unwrap();
+        compare_flat(&rope, &text, at);
+    }
+
+    #[test]
+    fn rope_preserves_crlf_across_chunk_seams() {
+        let text = "a".repeat(2049) + "\n" + &"b".repeat(3000);
+        check_insert(text, 2049, "\r");
+    }
+
+    #[test]
+    fn rope_preserves_combining_zwj_and_regional_indicator_seams() {
+        check_insert("a".repeat(2048) + "\n\u{0301}" + &"b".repeat(3000), 2049, "e");
+        check_insert("a".repeat(2049) + "👩" + &"b".repeat(3000), 2049, "👨\u{200d}");
+        check_insert("a".repeat(2049) + &"🇦".repeat(2048) + "!", 2049, "🇧");
+    }
+
+    #[test]
+    fn rope_ascii_edits_match_whole_text_across_many_chunks() {
+        let mut text = "line abc\n".repeat(16_000);
+        let mut rope = ChunkedRope::from_str(&text);
+        for (at, inserted) in [(2048, "Q"), (4096, "\r\n"), (50_000, "xy"), (0, "z")] {
+            let byte = text.grapheme_indices(true).nth(at).unwrap().0;
+            text.insert_str(byte, inserted);
+            rope.insert_at_grapheme(at, inserted).unwrap();
+            compare_flat(&rope, &text, at);
+        }
+        assert!(rope.chunk_count() > 40);
+    }
+
+    #[test]
+    fn rope_insert_keeps_large_clusters_atomic() {
+        let text = "a".repeat(2048) + "e" + &"\u{0301}".repeat(3000) + "!";
+        let mut rope = ChunkedRope::from_str(&text);
+        compare_flat(&rope, &text, 2048);
+        rope.insert_at_grapheme(2049, "x").unwrap();
+        let mut expected = text;
+        let end = expected.grapheme_indices(true).nth(2049).unwrap().0;
+        expected.insert(end, 'x');
+        compare_flat(&rope, &expected, 2049);
     }
 }
