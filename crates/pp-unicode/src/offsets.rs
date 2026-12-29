@@ -374,7 +374,7 @@ mod tests {
         let mut text = "🇦".repeat(12_000) + "!";
         let mut index = OffsetIndex::build(&text);
         let (start, _) = index.grapheme_byte_range(3000, 3000).unwrap();
-        text.insert_str(start, "🇨");
+        text.insert(start, '🇨');
         index.patch_after_replace(&text, start, 0, "🇨".len());
         exact_index(&index, &text);
     }
