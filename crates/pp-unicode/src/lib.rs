@@ -5,6 +5,7 @@ pub mod buffer;
 pub mod case_folding;
 pub mod context_window_ring;
 pub mod diff_patch;
+pub mod edit_benchmark;
 pub mod grapheme;
 pub mod grapheme_cluster_table_ext;
 pub mod grapheme_edit_ops;
