@@ -29,13 +29,11 @@ impl SnippetVariableExpander {
         let chars: Vec<char> = template.chars().collect();
         let mut i = 0usize;
         let mut out = String::new();
-        let mut cur_g = 0usize;
-        let mut stops = Vec::new();
+        let mut byte_stops = Vec::new();
 
         while i < chars.len() {
             if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '$' {
                 out.push('$');
-                cur_g += 1;
                 i += 2;
                 continue;
             }
@@ -45,21 +43,13 @@ impl SnippetVariableExpander {
                         let inner: String = chars[i + 2..close].iter().collect();
                         if let Some((tab_idx, default_text)) = parse_braced_placeholder(&inner) {
                             let val = default_text.to_string();
-                            let start_g = cur_g;
-                            let span_g = val.graphemes(true).count();
+                            let start = out.len();
                             out.push_str(&val);
-                            cur_g += span_g;
-                            stops.push(SnippetTabStop {
-                                index: tab_idx,
-                                default_value: val,
-                                start_grapheme: start_g,
-                                end_grapheme: start_g + span_g,
-                            });
+                            byte_stops.push((tab_idx, val, start, out.len()));
                             i = close + 1;
                             continue;
                         } else if let Some(&bound) = env.get(inner.as_str()) {
                             out.push_str(bound);
-                            cur_g += bound.graphemes(true).count();
                             i = close + 1;
                             continue;
                         }
@@ -72,12 +62,7 @@ impl SnippetVariableExpander {
                     }
                     let idx_str: String = chars[start_d..end_d].iter().collect();
                     if let Ok(tab_idx) = idx_str.parse::<u32>() {
-                        stops.push(SnippetTabStop {
-                            index: tab_idx,
-                            default_value: String::new(),
-                            start_grapheme: cur_g,
-                            end_grapheme: cur_g,
-                        });
+                        byte_stops.push((tab_idx, String::new(), out.len(), out.len()));
                         i = end_d;
                         continue;
                     }
@@ -92,7 +77,6 @@ impl SnippetVariableExpander {
                     let var_name: String = chars[start_v..end_v].iter().collect();
                     if let Some(&bound) = env.get(var_name.as_str()) {
                         out.push_str(bound);
-                        cur_g += bound.graphemes(true).count();
                         i = end_v;
                         continue;
                     }
@@ -100,9 +84,24 @@ impl SnippetVariableExpander {
             }
             out.push(chars[i]);
             i += 1;
-            // Recompute grapheme count accurately across incremental UTF-8 writes
-            cur_g = out.graphemes(true).count();
         }
+
+        // Graphemes may cross the boundary between two separately expanded
+        // pieces. Derive all cursor positions from the final rendered text.
+        // Nonempty placeholders select complete intersecting clusters; an
+        // empty stop inside a cluster advances to its next valid boundary.
+        let mut boundaries: Vec<_> = out.grapheme_indices(true).map(|(byte, _)| byte).collect();
+        boundaries.push(out.len());
+        let cur_g = boundaries.len() - 1;
+        let mut stops: Vec<_> = byte_stops.into_iter().map(|(index, default_value, start, end)| {
+            let end_grapheme = boundaries.partition_point(|&byte| byte < end);
+            let start_grapheme = if start == end {
+                end_grapheme
+            } else {
+                boundaries.partition_point(|&byte| byte <= start).saturating_sub(1)
+            };
+            SnippetTabStop { index, default_value, start_grapheme, end_grapheme }
+        }).collect();
 
         stops.sort_by(|a, b| {
             let ka = if a.index == 0 { u32::MAX } else { a.index };
