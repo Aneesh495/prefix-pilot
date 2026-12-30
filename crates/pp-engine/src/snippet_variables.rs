@@ -146,3 +146,29 @@ fn parse_braced_placeholder(inner: &str) -> Option<(u32, &str)> {
         None
     }
 }
+
+#[cfg(test)]
+mod grapheme_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn variables_and_placeholders_share_rendered_grapheme_boundaries() {
+        let env = HashMap::from([("MARK", "\u{301}"), ("JOIN", "\u{200d}👩")]);
+        let out = SnippetVariableExpander::expand("e${MARK}$0", &env);
+        assert_eq!(out.rendered_text, "e\u{301}");
+        assert_eq!(out.total_graphemes, 1);
+        assert_eq!(out.initial_cursor_grapheme, 1);
+        assert_eq!(out.tab_stops[0].start_grapheme, 1);
+        let out = SnippetVariableExpander::expand("e${1:\u{301}}$0", &env);
+        assert_eq!(out.total_graphemes, 1);
+        assert_eq!((out.tab_stops[0].start_grapheme, out.tab_stops[0].end_grapheme), (0, 1));
+        assert_eq!(out.initial_cursor_grapheme, 0);
+        assert_eq!(out.tab_stops[1].start_grapheme, 1);
+        let out = SnippetVariableExpander::expand("👩${JOIN}$0", &env);
+        assert_eq!(out.total_graphemes, 1);
+        assert_eq!(out.initial_cursor_grapheme, 1);
+        let out = SnippetVariableExpander::expand("e$1\u{301}$0", &env);
+        assert_eq!(out.tab_stops[0].start_grapheme, 1);
+        assert_eq!(out.tab_stops[0].end_grapheme, 1);
+    }
+}
